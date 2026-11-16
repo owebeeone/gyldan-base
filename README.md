@@ -134,11 +134,11 @@ configured platform:
 | `rpi` | GCC 14.2.0 | aarch64 |
 | `macos-arm` | Apple clang 21.0.0 | arm64 |
 | `macos-x86` | Apple clang 21.0.0 | x86-64, emulated through Rosetta |
-| `win-x86` | MSVC 19.44 | x64 |
-| `win-x86-magenta` | MSVC 19.33 | x64 |
+| `win11-x64-ntfs` | MSVC 19.44 | x64 |
+| `win10-x64-ntfs` | MSVC 19.33 | x64 |
 
 The sanitize preset passed with GCC 14 and Clang 18 in WSL on the mounted
-workspace, with GCC 14 on `zt-rpi` and with Apple clang 21 on `zt-macbook`.
+workspace, with GCC 14 on `zt-rpi` and with Apple clang 21 on `macOS`.
 GCC 14 in WSL also passed with CMake 3.25.2, the declared minimum.
 
 **BASE-44, one load and one store.** A `FixedU64` read and write compiled at
