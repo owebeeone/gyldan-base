@@ -63,33 +63,41 @@ a template parameter; byte quantities have narrow test forms and production
 aliases using a documented 64-bit unsigned representation.
 
 `NumberAccess` is the sole named representation bridge. Its operations belong
-at codecs and OS adapters, never in ordinary model or container logic. They
+at codecs, OS adapters and typed-number indexing boundaries. They
 must not allow `make<Alignment>` to bypass validation. Each number author
 defines its permitted checked construction and packing access; an unsupported
 conversion is ill-formed. The source check flags use of this bridge outside
 designated representation-boundary files. This is an access convention plus
 mechanical audit, not a claim that a public C++ symbol is inaccessible.
 
-The requirements' raw-integer factory examples are proposed signatures.
-Normal APIs take `ByteCount`, `ByteOffset` and `Alignment`; literal/input
-conversion occurs through the named bridge or a checked semantic factory at
-the representation boundary. Do not add an untyped `.value()` for convenience.
+`UnsignedTypedNumber` recognizes a typed number backed by an unsigned integer;
+plain integers, signed representations and unrelated wrappers do not qualify.
+An indexed structure requires this concept and uses `NumberAccess` both to
+read the index and to construct an index of the same semantic type. Its other
+interfaces continue to use the semantic type. The concept and access protocol
+must work for a consumer-owned number with a narrow test representation.
 
-The following arithmetic behavior is a local design choice to prevent silent
-wrap-around. Operations either return their exact result or raise a base-local
-`InvalidQuantity` with a named reason; the proposed `noexcept` arithmetic in
-the requirements is therefore not copied unchanged.
+Normal APIs take `ByteCount`, `ByteOffset` and `Alignment`. Counts and offsets
+are constructed from integers only through named calls, proposed as
+`ByteCount::bytes` and `ByteOffset::at`; neither an implicit conversion nor a
+public raw getter is available. Author-controlled factories are the permitted
+conversion boundary and do not require every caller to use `NumberAccess`.
+
+BASE-17 and BASE-18 fix the following behavior. Arithmetic either returns its
+exact result or raises the one base-local `InvalidArgument` with its named
+reason. Divisibility by zero returns false and never divides or throws.
 
 | Type | Permitted operations | Invalid case |
 | --- | --- | --- |
-| Byte count | Zero, object size, unit scaling, sum, nonzero-unit divisibility | Overflow; divisibility by a zero unit |
+| Byte count | Zero, object size, named byte/kibibyte/mebibyte construction, sum, divisibility | Overflow; zero divisibility returns false |
 | Byte offset | Zero, offset plus count, distance to a later offset, alignment query, align upward | Overflow; negative distance |
 | Alignment | Object alignment, word alignment, validated power-of-two size, stricter of two | Zero or a non-power-of-two value |
 
 Check subtraction or division bounds before addition/multiplication; alignment
-rounding must not wrap near the representation maximum. Named reasons are
-`overflow`, `invalid_alignment`, `reversed_distance` and `zero_unit` (proposed
-spelling). A failed operation changes no operand. Narrow representations make
+rounding must not wrap near the representation maximum. The proposed reason
+spellings are `result_does_not_fit`, `alignment_not_power_of_two` and
+`distance_runs_downwards`, as defined by BASE-64. A failed operation changes no
+operand. Narrow representations make
 every boundary case reachable in a small test.
 
 ## UUID values and sources
@@ -97,17 +105,23 @@ every boundary case reachable in a small test.
 `Uuid` contains exactly 16 canonical bytes. Nil is all zero. Equality compares
 those bytes; order is their unsigned lexicographic order. Text formatting uses
 36 characters, lowercase hexadecimal and separators after groups of 8, 4, 4,
-4 and 12 digits. The parser accepts exactly this project form: no uppercase,
-braces, whitespace, URN prefix, omitted separator or trailing characters.
+4 and 12 digits. The parser accepts uppercase, lowercase and mixed-case
+hexadecimal digits, but no braces, whitespace, URN prefix, omitted separator
+or trailing characters. Formatting always returns lowercase text.
 Parsing and formatting preserve all 128 bits, including nil and reserved UUID
 versions; generating version 4 UUIDs is a separate source obligation.
 
 The parser validates length and every character before returning a value. It
-raises `InvalidUuidText` with `wrong_length`, `wrong_separator` or
-`invalid_digit`, including a bounded character position if useful. It never
+raises `InvalidArgument` with `not_uuid_text`; optional position and diagnostic
+details do not create additional error categories. It never
 returns a partial UUID. The hash uses all bytes and equal UUIDs have equal
 hashes; its algorithm is not a persistent format, and hash iteration order
-must never control deterministic storage layout.
+must never control deterministic storage layout. The representation has size
+16, alignment one and no padding, is trivially copyable and standard layout,
+and is admissible as both a header field and a plain stored value. Byte and
+text factories are `constexpr`; valid compile-time values, including versions
+other than 4, equal runtime values with the same bytes. A malformed text value
+cannot produce a successful constant expression.
 
 `UuidSource` requires a stateful `next()` returning this same `Uuid` type.
 Callers receive a source through their traits or constructor. Base creates no
@@ -117,9 +131,12 @@ each generated version 4 UUID and fork-safe behavior (BASE-24 / FILES-51).
 The variant/version bit layout follows [RFC 9562 section 5.4](https://www.rfc-editor.org/rfc/rfc9562#section-5.4).
 
 `CountingUuidSource` is explicitly a deterministic test double, not a random
-source. Its proposed sequence is increasing nonzero 128-bit values in canonical
-byte order, starting at one; separately constructed default sources repeat the
-same sequence. It refuses exhaustion rather than wrapping to nil or repeating.
+source. Its proposed sequence advances a counter through the 122 payload bits
+in byte-significance order, setting the version nibble to 4 and the variant
+bits to `10` for every result. Starting with zero payload produces a nonnil
+UUID; ascending payloads give ascending canonical bytes. Separately constructed
+default sources repeat the same sequence. Exhaustion refuses with
+`InvalidArgument(result_does_not_fit)` rather than wrapping or repeating.
 It is intentionally not a security or concurrent identity service. A test
 needing independent namespaces supplies independently configured sources.
 
@@ -138,10 +155,15 @@ Field helpers take a view or owning byte sequence, a `ByteOffset` and a
 declared width/type. They read and write unsigned and signed 8-, 16-, 32- and
 64-bit quantities and UUIDs. The whole range is validated before accessing or
 modifying it, using `at <= length` and `width <= length - at` to avoid overflow.
-Short input raises `Damaged` with `truncated`; a caller's insufficient output
-range raises a base-local `ByteRangeError`. An in-place write does not extend
-the buffer implicitly and leaves it untouched on validation failure. A
-separate append helper may grow `Bytes`, subject to normal allocation failure.
+An out-of-range read raises `InvalidArgument(read_past_end)` as BASE-64
+requires; a higher-level decoder may translate it to `Damaged(cut_short)` at
+its own persisted-format boundary. Proposed writes extend `Bytes` when needed,
+after checked endpoint calculation and capacity preparation, and then copy
+the complete encoded field. Endpoint overflow gives
+`InvalidArgument(result_does_not_fit)`; allocation failure leaves the prior
+bytes unchanged. `view_of(text)` borrows the text's existing octets without
+encoding or copying. Appending a byte view preserves its order and supports
+a view into the destination by recording its offset before any reallocation.
 
 All numeric wire fields use big-endian byte order. Byte operations assemble
 or split the unsigned representation explicitly, so unaligned views are safe
@@ -166,20 +188,66 @@ uses the named `FixedU16`, `FixedU32` and `FixedU64` aliases. This changes only
 an explicitly proposed signature while preserving the requirement's portable
 width intent. The coordinator must keep consumer designs consistent with it.
 
-Each fixed field holds only its exact-width byte array, has alignment one,
-no padding, no default member initializer and no constructor that writes.
-All byte patterns are valid representations. Its storage adapter packs and
-unpacks semantic values through `NumberAccess`; raw integer work stays within
-that adapter. A conversion is available only if the destination type's entire
-range contains the source type's range, including signedness. A particular
-small runtime value does not make an otherwise narrowing conversion legal.
+Each fixed field contains one exact-width unsigned storage word holding the
+big-endian bit representation. Its size and alignment equal those of the
+corresponding fixed-width integer, with no padding. It is trivially copyable
+and standard layout. Default construction stores zero; interpreting valid
+mapped bytes must not run that constructor or overwrite those bytes. All bit
+patterns are valid. Store/generations owns establishing the C++ object
+lifetime before typed access; byte codecs remain available for unaligned raw
+views. UUID fields retain their separate size-16, alignment-one contract.
 
-`Fixed` is not an atomic type. Consumers needing lock-free word publication
-must provide that mechanism in their own owner; silently adding byte-by-byte
-atomicity claims to these fields would be incorrect. Likewise, base defines
-layout and encoding, not the lifetime-start mechanism for objects in mapped
-storage. Byte codecs can always read/write raw views without pretending the
-view already contains a live C++ object.
+A conversion is available only if the destination type's entire range
+contains the source type's range. Reject `bool`, signed-to-unsigned,
+unsigned-to-signed unless the signed destination is strictly wider, and every
+narrowing conversion. This applies equally to integer and other fixed-order
+inputs, including assignment and nonshift compound assignment. A literal is
+judged by its type. Reads convert to the represented integer type; a particular
+small value never makes a forbidden source type acceptable.
+
+### Fixed-field access and arithmetic
+
+BASE-44 requires exactly one untorn load or store of the stored word per
+access, without ordering other accesses. Byte swapping and arithmetic occur
+on a local copy. `encoded()` takes one word load, then constructs its
+most-significant-byte-first array locally; `set_encoded()` prepares one word
+locally, then performs one store. Neither loops over the stored bytes.
+
+The proposed runtime primitive is a relaxed standard-library atomic reference
+to the existing word. It must satisfy both always-lock-free operation and
+required alignment no stronger than the integer's alignment, so the required
+layout does not change. A constexpr branch uses ordinary value operations.
+No atomic wrapper, lock or ownership state is embedded in the field. Whole
+object copying remains ordinary copying; it is not a concurrent atomic access.
+Neither these operations nor a compound update supplies publication ordering.
+
+Lock freedom alone does not promise one instruction: the standard exposes
+[lock freedom and required alignment](https://www.eel.is/c%2B%2Bdraft/atomics.ref.generic),
+not instruction count. The implementation must verify generated loads/stores
+for each supported target/compiler and expose only verified width capabilities
+through compile-time predicates. A width exceeding the machine word, requiring
+a lock or lacking the one-instruction access is rejected when instantiated.
+Do not claim BASE-44 complete from `is_always_lock_free` alone. If this route
+cannot satisfy a required target, record the concrete mismatch before changing
+dependencies or weakening the requirement. No such target validation is
+claimed by this document.
+
+Reject non-eight-bit bytes and hosts with neither big-endian nor little-endian
+native order at compile time. Select host conversion with braced
+`if constexpr`; selected capability headers may contain target facts without
+preprocessor conditionals. These remain header-only implementation details.
+
+Provide all compound operators required by BASE-45 and both prefix/postfix
+increment and decrement. Each captures one load, computes locally and stores
+once. Addition, subtraction, multiplication and increment/decrement calculate
+in unsigned bits modulo 2^N, then interpret the result as the represented
+signed or unsigned type; signed overflow is never evaluated in C++ arithmetic.
+Other arithmetic follows the represented integer operation on its defined
+domain. Division by zero, signed minimum divided by minus one, and invalid
+shift counts remain operator preconditions rather than invented damage
+categories. Shift operands may be any integer type; the BASE-43 lossless gate
+applies to all other compound operands. A compound update is not an indivisible
+read-modify-write and must not be used as one.
 
 ## Checksums
 
@@ -200,9 +268,10 @@ SHA-256 follows [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final):
 fixed block processing, a partial-block buffer and tracked message length,
 producing 32 digest bytes in standard digest order. The proposed `finish()`
 finalizes a copy, making repeated finish calls identical and allowing the
-original state to accept later input. It detects message-length overflow
-before changing state; this requires a named local failure and revises the
-proposed unconditional `noexcept` on `add()`. No OS or external crypto library
+original state to accept later input. The local choice for message-length
+overflow is to refuse before changing state with
+`InvalidArgument(result_does_not_fit)`; this revises only the proposed
+unconditional `noexcept` on `add()`. No OS or external crypto library
 is a prerequisite. Acceleration is optional future work, not first-build scope.
 
 Checksum state is caller-owned and not concurrently mutable. One-call methods
@@ -211,8 +280,9 @@ independent algorithms that can drift.
 
 ## Admissible stored objects
 
-`PlainValue` remains exactly the required combination of trivially copyable
-and standard layout. It is not sufficient proof of persistence safety: a raw
+`PlainValue` is the required combination of trivially copyable, standard layout
+and alignment no stricter than an eight-byte word (proposed as
+`alignof(std::uint64_t)`). It is not sufficient proof of persistence safety: a raw
 pointer can satisfy both traits. `StoreObject` additionally requires standard
 layout, trivial destruction and the absence of process addresses, including
 addresses hidden in nested records or containers.
@@ -251,15 +321,32 @@ are separate checks where the store chooses its cloning mechanism.
 
 `Damaged` is the only cross-repository error type supplied here; it derives
 from `std::runtime_error`, not a new common Gyldan superclass. Its `reason()`
-returns a named `Damage` value. Proposed generic categories are `truncated`,
-`invalid_encoding`, `checksum_mismatch`, `out_of_range` and
-`inconsistent_fields`. Domain owners may add structured context but must not
-force callers to parse prose or duplicate a shared `Damaged` class.
+returns a named `Damage` value. BASE-63 and BASE-65 prescribe generic byte-level
+meanings; the proposed enum spellings and their complete mapping are:
+
+| Reason | Meaning |
+| --- | --- |
+| `cut_short` | Bytes end before the encoded item is complete. |
+| `unknown_kind` | The item is the wrong kind for its place, or its kind/version is unknown. |
+| `invalid_value` | A value is outside the domain its place permits. |
+| `not_canonical` | An otherwise representable value is not in its unique accepted form. |
+| `checksum_mismatch` | Content and its recorded checksum disagree. |
+| `trailing_bytes` | Bytes remain after the encoded item ends. |
+| `inconsistent` | Two parts required to agree do not. |
+| `missing` | A required value is absent, including a null or empty place. |
+
+Domain owners may add structured diagnostic context, but shared enum values
+never name a model object, tree, segment, header or other stored domain item.
+Each consumer specifies which generic reason its damage case raises; a
+consumer needing a more specific failure category defines its own error.
 
 Other repositories own their operational errors, including locks, I/O,
 transaction outcomes and model validation. Ordinary absence is a result where
-the caller's contract says so, not generic damage. Base's own parse, range,
-quantity and checksum-length failures have their own named local reasons.
+the caller's contract says so, not generic damage. Base's own refusals use one
+`InvalidArgument`, derived from `std::invalid_argument`. Its proposed
+`ArgumentFault` values are `alignment_not_power_of_two`,
+`distance_runs_downwards`, `result_does_not_fit`, `not_uuid_text` and
+`read_past_end`. Checks ask for the enum reason, never match diagnostic text.
 
 Successful checks perform comparisons only. In particular, no preformatted
 message, string conversion, diagnostic stream or exception object is created
@@ -268,6 +355,13 @@ message and any copied context, so it never borrows a short-lived `ByteView`.
 No exact timing promise is made; successful numeric/UUID comparison, codec
 reads and incremental checksum updates allocate no heap memory. Formatting
 UUID text and growing an owning byte sequence may allocate as their API says.
+
+Typed-number operations and fixed-width accesses take constant work. UUID
+comparison, parsing and hashing inspect at most its fixed 16 bytes or 36 text
+characters. Checksums take linear work in the supplied byte count with fixed
+state; byte copying/appending takes linear work in the bytes copied, plus any
+required vector growth. No algorithm depends on database size, process state
+or hash-container iteration order.
 
 The [shared design rationale](../../dev-docs/DESIGN_RATIONALE.md) explains the
 cross-component identity, diagnostic-cost and dependency policies. This
@@ -283,15 +377,21 @@ than reimplement the base rules.
 | --- | --- | --- |
 | BASE-1, BASE-2, BASE-3, BASE-4 | Responsibility, header structure | Compile every public header alone and in multiple translation units; audit includes/symbols for forbidden dependencies and duplicate primitives. |
 | BASE-10, BASE-11, BASE-12 | Semantic numbers | Negative compile checks for mixed comparison/conversion, raw getter and nonsensical inherited arithmetic; audit NumberAccess callers. |
-| BASE-13, BASE-14 | Byte quantities and narrow variants | Sizes/alignments/offsets remain distinct; enumerate narrow overflow, wrap, zero-unit and align-up edges. |
-| BASE-20, BASE-21 | UUID value and strict parser | Round-trip arbitrary byte patterns; exact malformed-form cases; byte order, hash equality, nil, size and copying checks. |
-| BASE-22, BASE-23, BASE-24 | Source concept and ownership split | Positive/negative source concept checks; repeatable counting and exhaustion; files owns actual entropy/fork integration tests. |
-| BASE-30, BASE-32 | Borrowed bytes and bounded codecs | All widths and UUID at aligned/unaligned offsets; short range, overflow-sized offsets, unchanged output on failure and view lifetime tests. |
+| BASE-13, BASE-14, BASE-15 | Byte quantities, named construction and narrow variants | Count/offset/alignment remain distinct; named integer factories work; implicit construction fails; narrow representations reach limits. |
+| BASE-16 | Unsigned typed-number concept and indexing bridge | Accept a consumer-owned unsigned typed number; reject built-ins, signed and unrelated types; typed index round-trip through NumberAccess. |
+| BASE-17, BASE-18 | Checked arithmetic | Zero-unit divisibility returns false without division; maximum sums, count-plus-offset, align-up and KiB/MiB products refuse with `result_does_not_fit` and leave operands unchanged. |
+| BASE-20, BASE-21, BASE-25, BASE-26 | UUID value, text and constant construction | Round-trip arbitrary byte patterns, uppercase/mixed input and lowercase output; malformed forms give `not_uuid_text`; byte order, hash equality, nil, size 16, alignment one, no padding and constexpr/runtime equality for non-v4 values. |
+| BASE-22, BASE-23, BASE-24 | Source concept and ownership split | Positive/negative source concept checks; counting results are v4, nonnil, unique, ascending and repeatable, including payload carries across fixed bits and exhaustion; files owns actual entropy/fork tests. |
+| BASE-30, BASE-32, BASE-33 | Borrowed bytes and bounded codecs | All widths and UUID at aligned/unaligned offsets; short/overflowing reads give `read_past_end`; text views preserve bytes; append tests include empty and self-aliased views; output preparation failure leaves bytes unchanged. |
 | BASE-31 | Checksums | Published CRC/SHA vectors; empty input; every split of small inputs; block boundary and repeated-finalization tests; no allocations during updates. |
-| BASE-40, BASE-41 | Fixed byte layouts | Golden big-endian octets under explicit host-independent codec tests; exact size/alignment, no padding/writing constructor; real target compilation on supported systems. |
+| BASE-40, BASE-41 | Fixed byte layouts | Golden big-endian octets; exact integer size/alignment, no padding, trivial-copy and standard-layout checks; mapped existing bytes are read without zeroing; layout matches built-in-integer records. |
 | BASE-42, BASE-43 | Nominal wire tags and type-level range gate | Reject raw-integral/platform-sized template inputs and all potentially narrowing conversions; accept lossless signed/unsigned combinations only. |
-| BASE-50, BASE-51 | Concepts, schemas and field audit | Trait positive/negative fixtures; noncopyable valid record; hidden pointer, omitted field, nontrivial destructor and nested invalid record rejection. |
-| BASE-60, BASE-61, BASE-62 | Error policy and cold formatting | Assert named reasons without matching strings; no shared Gyldan base class; instrument successful paths for zero diagnostic construction. |
+| BASE-44 | One-word fixed-field access | Inspect generated loads/stores at supported optimization settings on each target/compiler; reject unsupported word widths, lock-dependent access and excessive atomic-reference alignment at compile time; whole-copy and synchronization limits remain explicit. |
+| BASE-45 | Fixed-field arithmetic | Every compound operator and prefix/postfix increment/decrement against a host-integer reference on its defined domain; independent modulo-bit oracle for signed/unsigned wraps; one load plus one store per compound update. |
+| BASE-46 | Host capability checks | Compile-time rejection fixtures for non-eight-bit and mixed-endian host descriptions; supported little/big-endian conversion paths yield identical bytes. |
+| BASE-47, BASE-48 | Encoded bytes, zero construction and value conversions | Golden encoded arrays, set/get round trips, one-load/store access, default zero, implicit value read and accepted/rejected integer/fixed construction and assignment pairs. |
+| BASE-50, BASE-51 | Concepts, schemas and field audit | Trait fixtures include over-word alignment; noncopyable valid store record; hidden pointer, omitted field, nontrivial destructor and nested invalid record rejection; consumers import the sole definitions. |
+| BASE-60, BASE-61, BASE-62, BASE-63, BASE-64, BASE-65 | Error policy and cold formatting | Raise/catch every generic damage and base-local reason without matching strings; audit damage enum for domain terms; assert unknown-kind and missing mappings; no shared Gyldan base class; instrument success for zero diagnostic construction. |
 
 Testing source checks inspect syntax rather than regular-expression brace
 counts: every `if`, `else`, loop and `do` body is compound; attributes remain
@@ -302,12 +402,16 @@ that Linux or Windows binaries have already run.
 
 ## Implementation sequence and completion
 
-1. Define semantic-number machinery, checked byte quantities and local error
-   reasons. Make the negative compile fixtures pass before consumers adopt it.
-2. Implement UUID value/text/order/hash and the deterministic source; publish
-   the source handshake to files without adding an OS dependency here.
-3. Implement bytes, nominal wire widths and codecs; freeze golden byte vectors
-   with catalog, journal and generations before their formats are implemented.
+1. Define shared/base-local reason enums, semantic-number machinery, the unsigned
+   concept and checked quantities. Test named factories, false zero-divisibility,
+   overflow and negative compile fixtures before consumers adopt the headers.
+2. Implement constexpr UUID value construction, case-insensitive parsing,
+   lowercase text/order/hash and the ascending v4 counting source. Publish the
+   source handshake to files without adding an OS dependency here.
+3. Implement bytes and nominal fixed-width fields. Establish exact layout,
+   default zero, mapped-value lifetime handoff, conversion gates, operators and
+   verified single-access capability checks before freezing golden byte vectors
+   with consumers. Unsupported width instantiations must fail at compile time.
 4. Implement checksums and validate against independent standard vectors,
    including incremental boundary cases.
 5. Define storage schemas and their completeness audit with store, generations
@@ -321,7 +425,11 @@ can include the selected primitives without a compiled base library, no OS or
 storage/model dependency has appeared, and no success-path diagnostic allocation
 remains. No base feature is marked deferred by the requirements.
 
-The precise width-tag/schema/error names and arithmetic exception spelling need
-provider-consumer compilation handshakes, but their required semantics are
-defined here. These are bounded API questions; they do not authorize a new
-dependency or postponement of the address-safety, width or overflow checks.
+The width-tag and schema interfaces need provider-consumer compilation
+handshakes; the required error categories already have complete mappings here.
+BASE-42's spelling distinction uses the stated nominal-tag interpretation
+because a typedef cannot preserve its source spelling. BASE-44's target
+capability verification remains implementation work, with no relaxation of its
+one-instruction requirement. These questions authorize neither external
+dependency changes nor postponement of address, width, alignment or overflow
+checks.
