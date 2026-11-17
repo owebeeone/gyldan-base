@@ -30,4 +30,4 @@ Checksum32 checksum_from_unit_a() {
     return Crc32c::of(view_of("123456789"));
 }
 
-}  // namespace gyldan::base::testing
+} // namespace gyldan::base::testing

@@ -21,35 +21,36 @@
 
 namespace gyldan::base {
 
-template<class T>
-struct holds_no_address : std::true_type {};
+template <class T> struct holds_no_address : std::true_type {};
 
-template<class T>
-struct holds_no_address<T*> : std::false_type {};
-template<class T>
-struct holds_no_address<T&> : std::false_type {};
-template<class T>
-struct holds_no_address<T&&> : std::false_type {};
-template<class T, class Class>
-struct holds_no_address<T Class::*> : std::false_type {};
-template<>
-struct holds_no_address<std::nullptr_t> : std::false_type {};
-template<class T, std::size_t Extent>
+template <class T> struct holds_no_address<T *> : std::false_type {};
+
+template <class T> struct holds_no_address<T &> : std::false_type {};
+
+template <class T> struct holds_no_address<T &&> : std::false_type {};
+
+template <class T, class Class> struct holds_no_address<T Class::*> : std::false_type {};
+
+template <> struct holds_no_address<std::nullptr_t> : std::false_type {};
+
+template <class T, std::size_t Extent>
 struct holds_no_address<std::span<T, Extent>> : std::false_type {};
-template<class Char, class Traits>
-struct holds_no_address<std::basic_string_view<Char, Traits>> : std::false_type {};
-template<class T>
-struct holds_no_address<std::reference_wrapper<T>> : std::false_type {};
-template<class T, std::size_t Count>
-struct holds_no_address<T[Count]> : holds_no_address<std::remove_cv_t<T>> {};
-template<class T>
-struct holds_no_address<T[]> : holds_no_address<std::remove_cv_t<T>> {};
 
-template<class T>
+template <class Char, class Traits>
+struct holds_no_address<std::basic_string_view<Char, Traits>> : std::false_type {};
+
+template <class T> struct holds_no_address<std::reference_wrapper<T>> : std::false_type {};
+
+template <class T, std::size_t Count>
+struct holds_no_address<T[Count]> : holds_no_address<std::remove_cv_t<T>> {};
+
+template <class T> struct holds_no_address<T[]> : holds_no_address<std::remove_cv_t<T>> {};
+
+template <class T>
 inline constexpr bool holds_no_address_v = holds_no_address<std::remove_cv_t<T>>::value;
 
-template<class T>
+template <class T>
 concept StoreObject =
     std::is_standard_layout_v<T> && std::is_trivially_destructible_v<T> && holds_no_address_v<T>;
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

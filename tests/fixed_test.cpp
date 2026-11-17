@@ -33,10 +33,10 @@ using base::Lossless;
 
 // ---- BASE-41: layout
 
-template<class F, class T>
-constexpr bool has_layout_of = sizeof(F) == sizeof(T) && alignof(F) == alignof(T) &&
-                               std::is_trivially_copyable_v<F> && std::is_standard_layout_v<F> &&
-                               std::has_unique_object_representations_v<F>;
+template <class F, class T>
+constexpr bool has_layout_of =
+    sizeof(F) == sizeof(T) && alignof(F) == alignof(T) && std::is_trivially_copyable_v<F> &&
+    std::is_standard_layout_v<F> && std::has_unique_object_representations_v<F>;
 static_assert(has_layout_of<FixedU8, std::uint8_t> && has_layout_of<FixedI8, std::int8_t>);
 static_assert(has_layout_of<FixedU16, std::uint16_t> && has_layout_of<FixedI16, std::int16_t>);
 static_assert(has_layout_of<FixedU32, std::uint32_t> && has_layout_of<FixedI32, std::int32_t>);
@@ -51,6 +51,7 @@ struct WireHeader {
     FixedU64 length;
     FixedI32 delta;
 };
+
 struct NativeHeader {
     std::uint32_t magic;
     std::uint16_t version;
@@ -59,20 +60,22 @@ struct NativeHeader {
     std::uint64_t length;
     std::int32_t delta;
 };
-static_assert(sizeof(WireHeader) == sizeof(NativeHeader) && alignof(WireHeader) == alignof(NativeHeader));
+
+static_assert(sizeof(WireHeader) == sizeof(NativeHeader) &&
+              alignof(WireHeader) == alignof(NativeHeader));
 static_assert(offsetof(WireHeader, length) == offsetof(NativeHeader, length));
 static_assert(offsetof(WireHeader, delta) == offsetof(NativeHeader, delta));
 static_assert(offsetof(WireHeader, kind) == offsetof(NativeHeader, kind));
 
 // ---- BASE-42: only the fixed widths, named by tag
 
-template<class T>
+template <class T>
 concept fixed_accepts = requires { typename Fixed<T>; } && std::is_class_v<Fixed<T>>;
 static_assert(fixed_accepts<base::WireU64>);
 static_assert(!fixed_accepts<long>);
 static_assert(!fixed_accepts<unsigned long>);
 static_assert(!fixed_accepts<int>);
-static_assert(!fixed_accepts<std::uint64_t>);  // a platform type under another name
+static_assert(!fixed_accepts<std::uint64_t>); // a platform type under another name
 static_assert(!fixed_accepts<std::size_t>);
 static_assert(!fixed_accepts<char>);
 static_assert(!fixed_accepts<bool>);
@@ -85,18 +88,18 @@ static_assert(Lossless<std::uint16_t, std::uint64_t> && Lossless<std::uint32_t, 
 static_assert(Lossless<std::int8_t, std::int16_t> && Lossless<std::int32_t, std::int64_t>);
 static_assert(Lossless<std::uint8_t, std::int16_t> && Lossless<std::uint16_t, std::int32_t>);
 static_assert(Lossless<std::uint32_t, std::int64_t>);
-static_assert(Lossless<unsigned, std::uint64_t>);  // a literal of type unsigned
+static_assert(Lossless<unsigned, std::uint64_t>); // a literal of type unsigned
 // Refused pairs.
 static_assert(!Lossless<bool, std::uint8_t> && !Lossless<bool, std::int64_t>);
-static_assert(!Lossless<std::int8_t, std::uint64_t>);  // signed into unsigned
-static_assert(!Lossless<int, std::uint32_t>);          // so `= 0` is refused; `= 0u` is not
-static_assert(!Lossless<std::uint8_t, std::int8_t>);   // unsigned into signed, not wider
+static_assert(!Lossless<std::int8_t, std::uint64_t>); // signed into unsigned
+static_assert(!Lossless<int, std::uint32_t>);         // so `= 0` is refused; `= 0u` is not
+static_assert(!Lossless<std::uint8_t, std::int8_t>);  // unsigned into signed, not wider
 static_assert(!Lossless<std::uint64_t, std::int64_t>);
 static_assert(!Lossless<std::uint32_t, std::int32_t>);
-static_assert(!Lossless<std::uint16_t, std::uint8_t>);  // narrower
+static_assert(!Lossless<std::uint16_t, std::uint8_t>); // narrower
 static_assert(!Lossless<std::int64_t, std::int32_t>);
 static_assert(!Lossless<std::uint64_t, std::uint32_t>);
-static_assert(!Lossless<char, std::int16_t>);  // a character, whose signedness varies
+static_assert(!Lossless<char, std::int16_t>); // a character, whose signedness varies
 
 static_assert(std::is_constructible_v<FixedU32, std::uint16_t>);
 static_assert(std::is_convertible_v<std::uint32_t, FixedU32>);
@@ -105,23 +108,26 @@ static_assert(!std::is_constructible_v<FixedU32, std::uint64_t>);
 static_assert(!std::is_constructible_v<FixedI32, std::uint32_t>);
 static_assert(std::is_constructible_v<FixedI64, std::uint32_t>);
 static_assert(!std::is_constructible_v<FixedU8, bool>);
-static_assert(!std::is_assignable_v<FixedU16&, int>);
-static_assert(std::is_assignable_v<FixedU16&, std::uint8_t>);
+static_assert(!std::is_assignable_v<FixedU16 &, int>);
+static_assert(std::is_assignable_v<FixedU16 &, std::uint8_t>);
 // From another fixed-order number.
 static_assert(std::is_constructible_v<FixedU64, FixedU32>);
 static_assert(std::is_constructible_v<FixedI32, FixedU16>);
 static_assert(!std::is_constructible_v<FixedU32, FixedU64>);
 static_assert(!std::is_constructible_v<FixedU32, FixedI16>);
 static_assert(!std::is_constructible_v<FixedI16, FixedU16>);
-static_assert(std::is_assignable_v<FixedU64&, FixedU16>);
-static_assert(!std::is_assignable_v<FixedU16&, FixedU64>);
+static_assert(std::is_assignable_v<FixedU64 &, FixedU16>);
+static_assert(!std::is_assignable_v<FixedU16 &, FixedU64>);
 // Compound operands follow the same rule; shifts take any integer.
-template<class F, class V>
+template <class F, class V>
 concept adds = requires(F f, V v) { f += v; };
 static_assert(adds<FixedU32, std::uint8_t> && adds<FixedU32, FixedU16>);
 static_assert(!adds<FixedU32, int> && !adds<FixedU32, FixedI8> && !adds<FixedU16, std::uint32_t>);
-template<class F, class V>
-concept shifts = requires(F f, V v) { f <<= v; f >>= v; };
+template <class F, class V>
+concept shifts = requires(F f, V v) {
+    f <<= v;
+    f >>= v;
+};
 static_assert(shifts<FixedU32, int> && shifts<FixedU8, std::uint64_t> && shifts<FixedI16, FixedU8>);
 static_assert(!shifts<FixedU32, bool>);
 
@@ -131,7 +137,8 @@ static_assert(base::detail::is_supported_host(std::endian::little, 8));
 static_assert(base::detail::is_supported_host(std::endian::big, 8));
 static_assert(!base::detail::is_supported_host(std::endian::little, 9));
 static_assert(!base::detail::is_supported_host(std::endian::big, 16));
-static_assert(!base::detail::is_supported_host(static_cast<std::endian>(0x5eed), 8));  // neither order
+static_assert(!base::detail::is_supported_host(static_cast<std::endian>(0x5eed),
+                                               8)); // neither order
 
 // ---- BASE-48: zero when made with no value; usable at compile time
 
@@ -140,12 +147,13 @@ static_assert(FixedI16(std::int16_t{-7}).value() == -7);
 static_assert(FixedU32(std::uint32_t{0x01020304}).encoded() == FixedU32::Encoded{1, 2, 3, 4});
 
 // The bytes in memory of `word` on a host whose byte order is `Order`.
-template<std::endian Order, class Word>
-std::vector<std::uint8_t> memory_of(Word word) {
+template <std::endian Order, class Word> std::vector<std::uint8_t> memory_of(Word word) {
     std::vector<std::uint8_t> bytes(sizeof(Word));
     for (std::size_t index = 0; index < sizeof(Word); ++index) {
-        const std::size_t significance = Order == std::endian::little ? index : sizeof(Word) - 1 - index;
-        bytes[index] = static_cast<std::uint8_t>(static_cast<std::uint64_t>(word) >> (8 * significance));
+        const std::size_t significance =
+            Order == std::endian::little ? index : sizeof(Word) - 1 - index;
+        bytes[index] =
+            static_cast<std::uint8_t>(static_cast<std::uint64_t>(word) >> (8 * significance));
     }
     return bytes;
 }
@@ -159,7 +167,8 @@ TEST(Fixed, SameBytesOnALittleAndABigEndianHost) {
     const auto big_word = base::detail::big_endian_word<std::endian::big>(value);
     EXPECT_EQ(memory_of<std::endian::little>(little_word), big_endian);
     EXPECT_EQ(memory_of<std::endian::big>(big_word), big_endian);
-    EXPECT_EQ(base::detail::big_endian_word<std::endian::little>(little_word), value);  // its own inverse
+    EXPECT_EQ(base::detail::big_endian_word<std::endian::little>(little_word),
+              value); // its own inverse
     // And this host stores those bytes.
     const FixedU32 fixed = value;
     std::array<std::uint8_t, 4> stored{};
@@ -181,11 +190,11 @@ TEST(Fixed, EncodedBytesOutAndIn) {
 TEST(Fixed, BytesNoCodeConstructedAreReadAsTheirNumber) {
     // Bytes as a file or another process left them, with no constructor run.
     alignas(8) std::byte storage[sizeof(WireHeader)];
-    const std::uint8_t image[] = {0xca, 0xfe, 0xba, 0xbe, 0x00, 0x02, 0x07, 0xfe, 0, 0, 0, 0, 0, 0, 0x01, 0x00,
-                                  0xff, 0xff, 0xff, 0xfd, 0, 0, 0, 0};
+    const std::uint8_t image[] = {0xca, 0xfe, 0xba, 0xbe, 0x00, 0x02, 0x07, 0xfe, 0, 0, 0, 0,
+                                  0,    0,    0x01, 0x00, 0xff, 0xff, 0xff, 0xfd, 0, 0, 0, 0};
     static_assert(sizeof(image) == sizeof(WireHeader));
     std::memcpy(storage, image, sizeof(image));
-    const WireHeader* header = std::launder(reinterpret_cast<const WireHeader*>(storage));
+    const WireHeader *header = std::launder(reinterpret_cast<const WireHeader *>(storage));
     EXPECT_EQ(header->magic.value(), 0xcafebabeU);
     EXPECT_EQ(header->version, 2);
     EXPECT_EQ(header->kind, 7);
@@ -205,25 +214,32 @@ TEST(Fixed, ConversionsAndZero) {
     FixedI64 assigned;
     assigned = FixedI8(std::int8_t{-128});
     EXPECT_EQ(assigned.value(), -128);
-    const std::uint16_t read_back = narrow;  // converts to the integer it holds
+    const std::uint16_t read_back = narrow; // converts to the integer it holds
     EXPECT_EQ(read_back, 0xbeef);
 }
 
 // ---- BASE-45: arithmetic against the same operation on a built-in integer,
 // with an independent modulo-2^N oracle for +, -, * and the increments.
 
-template<class Tag>
-class FixedArithmetic : public ::testing::Test {};
-using Tags = ::testing::Types<base::WireU8, base::WireU16, base::WireU32, base::WireU64, base::WireI8,
-                              base::WireI16, base::WireI32, base::WireI64>;
+template <class Tag> class FixedArithmetic : public ::testing::Test {};
+
+using Tags = ::testing::Types<base::WireU8, base::WireU16, base::WireU32, base::WireU64,
+                              base::WireI8, base::WireI16, base::WireI32, base::WireI64>;
 TYPED_TEST_SUITE(FixedArithmetic, Tags);
 
-template<class T>
-std::vector<T> samples() {
+template <class T> std::vector<T> samples() {
     using L = std::numeric_limits<T>;
-    std::vector<T> values{L::min(), static_cast<T>(L::min() + 1), static_cast<T>(L::max() - 1), L::max(),
-                          T{0},     T{1},                         T{2},                         T{3},
-                          T{7},     static_cast<T>(L::max() / 2), static_cast<T>(L::max() / 3 + 1)};
+    std::vector<T> values{L::min(),
+                          static_cast<T>(L::min() + 1),
+                          static_cast<T>(L::max() - 1),
+                          L::max(),
+                          T{0},
+                          T{1},
+                          T{2},
+                          T{3},
+                          T{7},
+                          static_cast<T>(L::max() / 2),
+                          static_cast<T>(L::max() / 3 + 1)};
     if constexpr (std::is_signed_v<T>) {
         values.push_back(T{-1});
         values.push_back(T{-2});
@@ -234,13 +250,12 @@ std::vector<T> samples() {
 
 // The result of N-bit two's-complement arithmetic, computed on 64-bit
 // unsigned bits and read back as T.
-template<class T>
-T modulo(std::uint64_t bits) {
+template <class T> T modulo(std::uint64_t bits) {
     using U = std::make_unsigned_t<T>;
     return std::bit_cast<T>(static_cast<U>(bits));
 }
-template<class T>
-std::uint64_t bits_of(T value) {
+
+template <class T> std::uint64_t bits_of(T value) {
     return static_cast<std::uint64_t>(std::bit_cast<std::make_unsigned_t<T>>(value));
 }
 
@@ -269,7 +284,8 @@ TYPED_TEST(FixedArithmetic, CompoundAssignmentAndIncrement) {
             f ^= b;
             ASSERT_EQ(f.value(), static_cast<T>(a ^ b));
             const bool undefined_division =
-                b == T{0} || (std::is_signed_v<T> && a == std::numeric_limits<T>::min() && b == static_cast<T>(-1));
+                b == T{0} || (std::is_signed_v<T> && a == std::numeric_limits<T>::min() &&
+                              b == static_cast<T>(-1));
             if (!undefined_division) {
                 f = a;
                 f /= b;
@@ -315,4 +331,4 @@ TYPED_TEST(FixedArithmetic, WrapsAtTheLimits) {
     EXPECT_EQ(bottom.value(), std::numeric_limits<T>::max());
 }
 
-}  // namespace
+} // namespace

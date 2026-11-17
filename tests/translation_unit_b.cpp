@@ -26,5 +26,5 @@ TEST(HeaderOnly, ValuesCrossTranslationUnits) {
     EXPECT_EQ(checksum_from_unit_a(), Crc32c::of(view_of("123456789")));
 }
 
-}  // namespace
-}  // namespace gyldan::base::testing
+} // namespace
+} // namespace gyldan::base::testing

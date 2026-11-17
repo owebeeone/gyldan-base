@@ -30,7 +30,7 @@ std::uint32_t crc_of(ByteView bytes) {
     return NumberAccess::raw(Crc32c::of(bytes));
 }
 
-std::string hex(const Sha256::Digest& digest) {
+std::string hex(const Sha256::Digest &digest) {
     static constexpr char digits[] = "0123456789abcdef";
     std::string text;
     for (const std::uint8_t byte : digest) {
@@ -97,20 +97,26 @@ TEST(Crc32c, WrittenBigEndianThroughTheCodec) {
 }
 
 TEST(Sha256, Fips180Vectors) {
-    EXPECT_EQ(hex(Sha256::of(ByteView())), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    EXPECT_EQ(hex(Sha256::of(view_of("abc"))), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    EXPECT_EQ(hex(Sha256::of(ByteView())),
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    EXPECT_EQ(hex(Sha256::of(view_of("abc"))),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     EXPECT_EQ(hex(Sha256::of(view_of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
               "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
-    EXPECT_EQ(hex(Sha256::of(view_of("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
-                                     "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"))),
-              "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1");
+    EXPECT_EQ(
+        hex(Sha256::of(view_of("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"
+                               "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"))),
+        "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1");
 }
 
 TEST(Sha256, BlockBoundaries) {
     // 55 bytes pad within one block; 56 need a second; 64 fill one exactly.
-    EXPECT_EQ(hex(Sha256::of(Bytes(55, 'a'))), "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318");
-    EXPECT_EQ(hex(Sha256::of(Bytes(56, 'a'))), "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a");
-    EXPECT_EQ(hex(Sha256::of(Bytes(64, 'a'))), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
+    EXPECT_EQ(hex(Sha256::of(Bytes(55, 'a'))),
+              "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318");
+    EXPECT_EQ(hex(Sha256::of(Bytes(56, 'a'))),
+              "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a");
+    EXPECT_EQ(hex(Sha256::of(Bytes(64, 'a'))),
+              "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
 }
 
 TEST(Sha256, OneMillionAIncrementally) {
@@ -119,7 +125,8 @@ TEST(Sha256, OneMillionAIncrementally) {
     for (int count = 0; count < 1000; ++count) {
         hash.add(chunk);
     }
-    EXPECT_EQ(hex(hash.finish()), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    EXPECT_EQ(hex(hash.finish()),
+              "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
 TEST(Sha256, IncrementalAtEverySplit) {
@@ -142,7 +149,8 @@ TEST(Sha256, FinishIsRepeatableAndInputCanContinue) {
     const Sha256::Digest partial = hash.finish();
     EXPECT_EQ(hash.finish(), partial);
     hash.add(view_of("c"));
-    EXPECT_EQ(hex(hash.finish()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    EXPECT_EQ(hex(hash.finish()),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 }
 
 TEST(Sha256, ComputedAtCompileTime) {
@@ -151,4 +159,4 @@ TEST(Sha256, ComputedAtCompileTime) {
     static_assert(digest[0] == 0xba && digest[31] == 0xad);
 }
 
-}  // namespace
+} // namespace

@@ -19,8 +19,7 @@ namespace gyldan::base {
 
 namespace detail {
 
-template<UnsignedRepresentation R>
-inline constexpr R largest = std::numeric_limits<R>::max();
+template <UnsignedRepresentation R> inline constexpr R largest = std::numeric_limits<R>::max();
 
 // A word, which every object in store memory is aligned to at least.
 inline constexpr std::uint64_t word_bytes = 8;
@@ -29,32 +28,33 @@ inline constexpr unsigned kibibyte_shift = 10;
 inline constexpr unsigned mebibyte_shift = 20;
 
 // count * 2^shift, refused when it does not fit R.
-template<UnsignedRepresentation R>
-constexpr R scaled_up(R count, unsigned shift) {
+template <UnsignedRepresentation R> constexpr R scaled_up(R count, unsigned shift) {
     if (count == R{}) {
         return R{};
     }
-    if (shift >= static_cast<unsigned>(std::numeric_limits<R>::digits) || count > (largest<R> >> shift)) {
+    if (shift >= static_cast<unsigned>(std::numeric_limits<R>::digits) ||
+        count > (largest<R> >> shift)) {
         throw InvalidArgument(ArgumentFault::result_does_not_fit);
     }
     return static_cast<R>(count << shift);
 }
 
-}  // namespace detail
+} // namespace detail
 
 // A power of two that an offset can be aligned to.
-template<UnsignedRepresentation R>
+template <UnsignedRepresentation R>
 class BasicAlignment : public TypedNumber<BasicAlignment<R>, R> {
-public:
-    template<class T>
-    static constexpr BasicAlignment of() noexcept {
-        static_assert(alignof(T) <= detail::largest<R>, "the alignment does not fit the representation");
+  public:
+    template <class T> static constexpr BasicAlignment of() noexcept {
+        static_assert(alignof(T) <= detail::largest<R>,
+                      "the alignment does not fit the representation");
         return BasicAlignment(static_cast<R>(alignof(T)));
     }
 
     // Eight bytes.
     static constexpr BasicAlignment word() noexcept {
-        static_assert(detail::word_bytes <= detail::largest<R>, "a word does not fit the representation");
+        static_assert(detail::word_bytes <= detail::largest<R>,
+                      "a word does not fit the representation");
         return BasicAlignment(static_cast<R>(detail::word_bytes));
     }
 
@@ -70,41 +70,50 @@ public:
         return left < right ? right : left;
     }
 
-private:
+  private:
     friend struct NumberAccess;
 
-    constexpr explicit BasicAlignment(R value) noexcept : TypedNumber<BasicAlignment<R>, R>(value) {}
+    constexpr explicit BasicAlignment(R value) noexcept
+        : TypedNumber<BasicAlignment<R>, R>(value) {}
 
     // Validates, so NumberAccess::make cannot make an alignment that is not
     // a power of two.
-    static constexpr BasicAlignment from_representation(R value) { return bytes(value); }
+    static constexpr BasicAlignment from_representation(R value) {
+        return bytes(value);
+    }
 };
 
 // A number of bytes.
-template<UnsignedRepresentation R>
+template <UnsignedRepresentation R>
 class BasicByteCount : public TypedNumber<BasicByteCount<R>, R> {
-public:
-    template<class T>
-    static constexpr BasicByteCount of() noexcept {
+  public:
+    template <class T> static constexpr BasicByteCount of() noexcept {
         static_assert(sizeof(T) <= detail::largest<R>, "the size does not fit the representation");
         return BasicByteCount(static_cast<R>(sizeof(T)));
     }
 
-    static constexpr BasicByteCount zero() noexcept { return BasicByteCount(R{}); }
+    static constexpr BasicByteCount zero() noexcept {
+        return BasicByteCount(R{});
+    }
 
     // The one way to make a count from an integer (BASE-15).
-    static constexpr BasicByteCount bytes(R count) noexcept { return BasicByteCount(count); }
+    static constexpr BasicByteCount bytes(R count) noexcept {
+        return BasicByteCount(count);
+    }
 
     // Each throws InvalidArgument, result_does_not_fit, when the count of
     // bytes does not fit (BASE-18).
     static constexpr BasicByteCount kibibytes(R count) {
         return BasicByteCount(detail::scaled_up(count, detail::kibibyte_shift));
     }
+
     static constexpr BasicByteCount mebibytes(R count) {
         return BasicByteCount(detail::scaled_up(count, detail::mebibyte_shift));
     }
 
-    constexpr bool is_zero() const noexcept { return this->raw() == R{}; }
+    constexpr bool is_zero() const noexcept {
+        return this->raw() == R{};
+    }
 
     // No count is a multiple of a zero count, and that answer takes no
     // division (BASE-17).
@@ -120,22 +129,29 @@ public:
         return BasicByteCount(static_cast<R>(left.raw() + right.raw()));
     }
 
-private:
+  private:
     friend struct NumberAccess;
 
-    constexpr explicit BasicByteCount(R value) noexcept : TypedNumber<BasicByteCount<R>, R>(value) {}
+    constexpr explicit BasicByteCount(R value) noexcept
+        : TypedNumber<BasicByteCount<R>, R>(value) {}
 
-    static constexpr BasicByteCount from_representation(R value) noexcept { return BasicByteCount(value); }
+    static constexpr BasicByteCount from_representation(R value) noexcept {
+        return BasicByteCount(value);
+    }
 };
 
 // A position, in bytes from the start.
-template<UnsignedRepresentation R>
+template <UnsignedRepresentation R>
 class BasicByteOffset : public TypedNumber<BasicByteOffset<R>, R> {
-public:
-    static constexpr BasicByteOffset zero() noexcept { return BasicByteOffset(R{}); }
+  public:
+    static constexpr BasicByteOffset zero() noexcept {
+        return BasicByteOffset(R{});
+    }
 
     // The one way to make an offset from an integer (BASE-15).
-    static constexpr BasicByteOffset at(R bytes_from_start) noexcept { return BasicByteOffset(bytes_from_start); }
+    static constexpr BasicByteOffset at(R bytes_from_start) noexcept {
+        return BasicByteOffset(bytes_from_start);
+    }
 
     constexpr bool is_aligned(BasicAlignment<R> alignment) const noexcept {
         return static_cast<R>(this->raw() & mask(alignment)) == R{};
@@ -148,7 +164,8 @@ public:
         if (this->raw() > static_cast<R>(detail::largest<R> - low_bits)) {
             throw InvalidArgument(ArgumentFault::result_does_not_fit);
         }
-        return BasicByteOffset(static_cast<R>((this->raw() + low_bits) & static_cast<R>(~low_bits)));
+        return BasicByteOffset(
+            static_cast<R>((this->raw() + low_bits) & static_cast<R>(~low_bits)));
     }
 
     // Throws InvalidArgument, result_does_not_fit, when the offset does not fit.
@@ -169,12 +186,15 @@ public:
         return BasicByteCount<R>::bytes(static_cast<R>(to.raw() - from.raw()));
     }
 
-private:
+  private:
     friend struct NumberAccess;
 
-    constexpr explicit BasicByteOffset(R value) noexcept : TypedNumber<BasicByteOffset<R>, R>(value) {}
+    constexpr explicit BasicByteOffset(R value) noexcept
+        : TypedNumber<BasicByteOffset<R>, R>(value) {}
 
-    static constexpr BasicByteOffset from_representation(R value) noexcept { return BasicByteOffset(value); }
+    static constexpr BasicByteOffset from_representation(R value) noexcept {
+        return BasicByteOffset(value);
+    }
 
     static constexpr R mask(BasicAlignment<R> alignment) noexcept {
         return static_cast<R>(NumberAccess::raw(alignment) - R{1});
@@ -185,4 +205,4 @@ using Alignment = BasicAlignment<std::uint64_t>;
 using ByteCount = BasicByteCount<std::uint64_t>;
 using ByteOffset = BasicByteOffset<std::uint64_t>;
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

@@ -18,18 +18,20 @@ class Crc32c;
 
 // A 32-bit checksum. A typed number: it compares, and nothing else.
 class Checksum32 : public TypedNumber<Checksum32, std::uint32_t> {
-private:
+  private:
     friend struct NumberAccess;
     friend class Crc32c;
 
     constexpr explicit Checksum32(std::uint32_t value) noexcept : TypedNumber(value) {}
 
-    static constexpr Checksum32 from_representation(std::uint32_t value) noexcept { return Checksum32(value); }
+    static constexpr Checksum32 from_representation(std::uint32_t value) noexcept {
+        return Checksum32(value);
+    }
 };
 
 namespace detail {
 
-inline constexpr std::uint32_t crc32c_polynomial = 0x82f63b78;  // reflected Castagnoli
+inline constexpr std::uint32_t crc32c_polynomial = 0x82f63b78; // reflected Castagnoli
 inline constexpr std::uint32_t crc32c_initial = 0xffffffff;
 inline constexpr std::uint32_t crc32c_final_xor = 0xffffffff;
 inline constexpr std::size_t crc32c_table_size = 256;
@@ -48,10 +50,10 @@ inline constexpr std::array<std::uint32_t, crc32c_table_size> crc32c_table = [] 
     return table;
 }();
 
-}  // namespace detail
+} // namespace detail
 
 class Crc32c {
-public:
+  public:
     static constexpr Checksum32 of(ByteView bytes) noexcept {
         Crc32c crc;
         crc.add(bytes);
@@ -67,10 +69,12 @@ public:
 
     // The checksum of everything added so far. Adding more afterwards
     // continues from where it was.
-    constexpr Checksum32 value() const noexcept { return Checksum32(state_ ^ detail::crc32c_final_xor); }
+    constexpr Checksum32 value() const noexcept {
+        return Checksum32(state_ ^ detail::crc32c_final_xor);
+    }
 
-private:
+  private:
     std::uint32_t state_ = detail::crc32c_initial;
 };
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

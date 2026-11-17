@@ -11,4 +11,4 @@ Uuid uuid_from_unit_a();
 ByteOffset offset_from_unit_a();
 Checksum32 checksum_from_unit_a();
 
-}  // namespace gyldan::base::testing
+} // namespace gyldan::base::testing

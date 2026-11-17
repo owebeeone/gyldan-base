@@ -22,51 +22,60 @@ namespace {
 
 thread_local std::size_t allocations = 0;
 
-void* counted_allocation(std::size_t size) {
+void *counted_allocation(std::size_t size) {
     ++allocations;
-    void* block = std::malloc(size == 0 ? 1 : size);
+    void *block = std::malloc(size == 0 ? 1 : size);
     if (block == nullptr) {
         throw std::bad_alloc();
     }
     return block;
 }
 
-}  // namespace
+} // namespace
 
 // The whole unaligned family is replaced, nothrow forms included, so that
 // every unaligned allocation and deallocation goes through malloc and free.
 // Replacing only some would mix this program's allocator with a sanitizer's.
 // The aligned forms are left to the implementation, which pairs them itself.
-void* operator new(std::size_t size) {
+void *operator new(std::size_t size) {
     return counted_allocation(size);
 }
-void* operator new[](std::size_t size) {
+
+void *operator new[](std::size_t size) {
     return counted_allocation(size);
 }
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+
+void *operator new(std::size_t size, const std::nothrow_t &) noexcept {
     ++allocations;
     return std::malloc(size == 0 ? 1 : size);
 }
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+
+void *operator new[](std::size_t size, const std::nothrow_t &) noexcept {
     ++allocations;
     return std::malloc(size == 0 ? 1 : size);
 }
-void operator delete(void* block) noexcept {
+
+void operator delete(void *block) noexcept {
     std::free(block);
 }
-void operator delete[](void* block) noexcept {
+
+void operator delete[](void *block) noexcept {
     std::free(block);
 }
-void operator delete(void* block, std::size_t) noexcept {
+
+void operator delete(void *block, std::size_t) noexcept {
     std::free(block);
 }
-void operator delete[](void* block, std::size_t) noexcept {
+
+void operator delete[](void *block, std::size_t) noexcept {
     std::free(block);
 }
-void operator delete(void* block, const std::nothrow_t&) noexcept {
+
+void operator delete(void *block, const std::nothrow_t &) noexcept {
     std::free(block);
 }
-void operator delete[](void* block, const std::nothrow_t&) noexcept {
+
+void operator delete[](void *block, const std::nothrow_t &) noexcept {
     std::free(block);
 }
 
@@ -75,8 +84,7 @@ namespace {
 namespace base = gyldan::base;
 
 // Counts the allocations `action` makes on this thread.
-template<class Action>
-std::size_t allocations_during(Action&& action) {
+template <class Action> std::size_t allocations_during(Action &&action) {
     const std::size_t before = allocations;
     action();
     return allocations - before;
@@ -84,7 +92,7 @@ std::size_t allocations_during(Action&& action) {
 
 TEST(SuccessPath, CountingWorks) {
     EXPECT_GT(allocations_during([] {
-                  int* volatile block = new int(1);
+                  int *volatile block = new int(1);
                   delete block;
               }),
               0U);
@@ -93,7 +101,8 @@ TEST(SuccessPath, CountingWorks) {
 TEST(SuccessPath, ByteQuantitiesAllocateNothing) {
     EXPECT_EQ(allocations_during([] {
                   const auto count = base::ByteCount::bytes(10) + base::ByteCount::kibibytes(4);
-                  const auto offset = (base::ByteOffset::at(3) + count).aligned_up(base::Alignment::bytes(64));
+                  const auto offset =
+                      (base::ByteOffset::at(3) + count).aligned_up(base::Alignment::bytes(64));
                   volatile bool aligned = offset.is_aligned(base::Alignment::word());
                   volatile bool multiple = count.is_multiple_of(base::ByteCount::bytes(2));
                   (void)distance(base::ByteOffset::zero(), offset);
@@ -119,8 +128,10 @@ TEST(SuccessPath, UuidParseCompareHashAndCountingAllocateNothing) {
 TEST(SuccessPath, CodecReadsAndChecksumsAllocateNothing) {
     const base::Bytes bytes(64, 0x5a);
     EXPECT_EQ(allocations_during([&] {
-                  volatile std::uint64_t value = base::read<base::WireU64>(bytes, base::ByteOffset::at(3));
-                  volatile std::int16_t small = base::read<base::WireI16>(bytes, base::ByteOffset::at(60));
+                  volatile std::uint64_t value =
+                      base::read<base::WireU64>(bytes, base::ByteOffset::at(3));
+                  volatile std::int16_t small =
+                      base::read<base::WireI16>(bytes, base::ByteOffset::at(60));
                   const base::Uuid uuid = base::read_uuid(bytes, base::ByteOffset::at(10));
                   base::Crc32c crc;
                   crc.add(bytes);
@@ -159,4 +170,4 @@ TEST(SuccessPath, AMessageIsBuiltOnlyOnFailure) {
               0U);
 }
 
-}  // namespace
+} // namespace

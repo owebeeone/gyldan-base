@@ -14,8 +14,8 @@ inline constexpr std::size_t word_alignment = 8;
 // Trivially copyable and standard layout, needing no stricter alignment than
 // a word. A structure that holds a stored reference instead of a plain value
 // uses gyldan-store's definition of that reference, not this (BASE-51).
-template<class T>
+template <class T>
 concept PlainValue =
     std::is_trivially_copyable_v<T> && std::is_standard_layout_v<T> && alignof(T) <= word_alignment;
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

@@ -28,11 +28,11 @@ using NarrowAlignment = BasicAlignment<std::uint8_t>;
 
 constexpr std::uint64_t largest = std::numeric_limits<std::uint64_t>::max();
 
-void expect_refused(const std::function<void()>& action, ArgumentFault reason) {
+void expect_refused(const std::function<void()> &action, ArgumentFault reason) {
     try {
         action();
         ADD_FAILURE() << "not refused";
-    } catch (const InvalidArgument& error) {
+    } catch (const InvalidArgument &error) {
         EXPECT_EQ(error.reason(), reason);
     }
 }
@@ -67,18 +67,23 @@ TEST(ByteCount, NoCountIsAMultipleOfZero) {
 
 TEST(ByteCount, SumsThatDoNotFitAreRefused) {
     EXPECT_EQ(ByteCount::bytes(largest - 1) + ByteCount::bytes(1), ByteCount::bytes(largest));
-    expect_refused([] { (void)(ByteCount::bytes(largest) + ByteCount::bytes(1)); }, ArgumentFault::result_does_not_fit);
-    expect_refused([] { (void)(ByteCount::bytes(largest / 2 + 1) + ByteCount::bytes(largest / 2 + 1)); },
+    expect_refused([] { (void)(ByteCount::bytes(largest) + ByteCount::bytes(1)); },
                    ArgumentFault::result_does_not_fit);
+    expect_refused(
+        [] { (void)(ByteCount::bytes(largest / 2 + 1) + ByteCount::bytes(largest / 2 + 1)); },
+        ArgumentFault::result_does_not_fit);
     EXPECT_EQ(NarrowCount::bytes(200) + NarrowCount::bytes(55), NarrowCount::bytes(255));
-    expect_refused([] { (void)(NarrowCount::bytes(200) + NarrowCount::bytes(56)); }, ArgumentFault::result_does_not_fit);
+    expect_refused([] { (void)(NarrowCount::bytes(200) + NarrowCount::bytes(56)); },
+                   ArgumentFault::result_does_not_fit);
 }
 
 TEST(ByteCount, KibibytesAndMebibytesThatDoNotFitAreRefused) {
     EXPECT_EQ(ByteCount::kibibytes(largest >> 10), ByteCount::bytes((largest >> 10) << 10));
-    expect_refused([] { (void)ByteCount::kibibytes((largest >> 10) + 1); }, ArgumentFault::result_does_not_fit);
+    expect_refused([] { (void)ByteCount::kibibytes((largest >> 10) + 1); },
+                   ArgumentFault::result_does_not_fit);
     EXPECT_EQ(ByteCount::mebibytes(largest >> 20), ByteCount::bytes((largest >> 20) << 20));
-    expect_refused([] { (void)ByteCount::mebibytes((largest >> 20) + 1); }, ArgumentFault::result_does_not_fit);
+    expect_refused([] { (void)ByteCount::mebibytes((largest >> 20) + 1); },
+                   ArgumentFault::result_does_not_fit);
     // An 8-bit count holds no whole kibibyte; zero still fits.
     EXPECT_EQ(NarrowCount::kibibytes(0), NarrowCount::zero());
     expect_refused([] { (void)NarrowCount::kibibytes(1); }, ArgumentFault::result_does_not_fit);
@@ -91,14 +96,17 @@ TEST(ByteOffset, NamedConstructionAndDistance) {
     EXPECT_EQ(ByteOffset::at(10) + ByteCount::bytes(5), ByteOffset::at(15));
     EXPECT_EQ(distance(ByteOffset::at(10), ByteOffset::at(15)), ByteCount::bytes(5));
     EXPECT_EQ(distance(ByteOffset::at(10), ByteOffset::at(10)), ByteCount::zero());
-    expect_refused([] { (void)distance(ByteOffset::at(11), ByteOffset::at(10)); }, ArgumentFault::distance_runs_downwards);
+    expect_refused([] { (void)distance(ByteOffset::at(11), ByteOffset::at(10)); },
+                   ArgumentFault::distance_runs_downwards);
     EXPECT_EQ(distance(ByteOffset::zero(), ByteOffset::at(largest)), ByteCount::bytes(largest));
 }
 
 TEST(ByteOffset, OffsetsThatDoNotFitAreRefused) {
     EXPECT_EQ(ByteOffset::at(largest - 3) + ByteCount::bytes(3), ByteOffset::at(largest));
-    expect_refused([] { (void)(ByteOffset::at(largest - 3) + ByteCount::bytes(4)); }, ArgumentFault::result_does_not_fit);
-    expect_refused([] { (void)(NarrowOffset::at(250) + NarrowCount::bytes(6)); }, ArgumentFault::result_does_not_fit);
+    expect_refused([] { (void)(ByteOffset::at(largest - 3) + ByteCount::bytes(4)); },
+                   ArgumentFault::result_does_not_fit);
+    expect_refused([] { (void)(NarrowOffset::at(250) + NarrowCount::bytes(6)); },
+                   ArgumentFault::result_does_not_fit);
     EXPECT_EQ(NarrowOffset::at(250) + NarrowCount::bytes(5), NarrowOffset::at(255));
 }
 
@@ -134,21 +142,26 @@ TEST(Alignment, PowersOfTwoOnly) {
     EXPECT_EQ(stricter(Alignment::bytes(4), Alignment::bytes(16)), Alignment::bytes(16));
     EXPECT_EQ(stricter(Alignment::bytes(16), Alignment::bytes(4)), Alignment::bytes(16));
     EXPECT_EQ(Alignment::bytes(std::uint64_t{1} << 63), Alignment::bytes(std::uint64_t{1} << 63));
-    for (const std::uint64_t bad : {std::uint64_t{0}, std::uint64_t{3}, std::uint64_t{6}, std::uint64_t{12}, largest}) {
+    for (const std::uint64_t bad :
+         {std::uint64_t{0}, std::uint64_t{3}, std::uint64_t{6}, std::uint64_t{12}, largest}) {
         SCOPED_TRACE(bad);
-        expect_refused([bad] { (void)Alignment::bytes(bad); }, ArgumentFault::alignment_not_power_of_two);
+        expect_refused([bad] { (void)Alignment::bytes(bad); },
+                       ArgumentFault::alignment_not_power_of_two);
     }
     EXPECT_EQ(NarrowAlignment::bytes(128), NarrowAlignment::bytes(128));
-    expect_refused([] { (void)NarrowAlignment::bytes(255); }, ArgumentFault::alignment_not_power_of_two);
+    expect_refused([] { (void)NarrowAlignment::bytes(255); },
+                   ArgumentFault::alignment_not_power_of_two);
 }
 
 TEST(ByteQuantities, FailedOperationsLeaveOperandsUnchanged) {
     const ByteCount count = ByteCount::bytes(largest);
     const ByteOffset offset = ByteOffset::at(largest);
-    expect_refused([&] { (void)(count + ByteCount::bytes(1)); }, ArgumentFault::result_does_not_fit);
-    expect_refused([&] { (void)(offset + ByteCount::bytes(1)); }, ArgumentFault::result_does_not_fit);
+    expect_refused([&] { (void)(count + ByteCount::bytes(1)); },
+                   ArgumentFault::result_does_not_fit);
+    expect_refused([&] { (void)(offset + ByteCount::bytes(1)); },
+                   ArgumentFault::result_does_not_fit);
     EXPECT_EQ(count, ByteCount::bytes(largest));
     EXPECT_EQ(offset, ByteOffset::at(largest));
 }
 
-}  // namespace
+} // namespace

@@ -42,10 +42,10 @@ inline constexpr std::array<std::uint32_t, 8> sha256_initial_state{
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 };
 
-}  // namespace detail
+} // namespace detail
 
 class Sha256 {
-public:
+  public:
     using Digest = std::array<std::uint8_t, 32>;
 
     // Throws InvalidArgument, result_does_not_fit, for a message longer than
@@ -59,7 +59,8 @@ public:
     // Throws InvalidArgument, result_does_not_fit, before changing anything,
     // when the message would be longer than SHA-256 allows.
     constexpr void add(ByteView bytes) {
-        if (static_cast<std::uint64_t>(bytes.size()) > detail::sha256_largest_message_bytes - length_) {
+        if (static_cast<std::uint64_t>(bytes.size()) >
+            detail::sha256_largest_message_bytes - length_) {
             throw InvalidArgument(ArgumentFault::result_does_not_fit);
         }
         length_ += bytes.size();
@@ -82,13 +83,14 @@ public:
         return copy.finish_in_place();
     }
 
-private:
+  private:
     constexpr Digest finish_in_place() noexcept {
         const std::uint64_t length_bits = length_ * detail::sha256_byte_bits;
         block_[filled_] = detail::sha256_first_pad_byte;
         ++filled_;
         if (filled_ > detail::sha256_block_bytes - detail::sha256_length_bytes) {
-            std::fill(block_.begin() + static_cast<std::ptrdiff_t>(filled_), block_.end(), std::uint8_t{});
+            std::fill(block_.begin() + static_cast<std::ptrdiff_t>(filled_), block_.end(),
+                      std::uint8_t{});
             compress();
             filled_ = 0;
         }
@@ -96,15 +98,18 @@ private:
         std::fill(block_.begin() + static_cast<std::ptrdiff_t>(filled_),
                   block_.begin() + static_cast<std::ptrdiff_t>(length_at), std::uint8_t{});
         for (std::size_t index = 0; index < detail::sha256_length_bytes; ++index) {
-            const auto shift = static_cast<unsigned>((detail::sha256_length_bytes - 1 - index) * detail::sha256_byte_bits);
+            const auto shift = static_cast<unsigned>((detail::sha256_length_bytes - 1 - index) *
+                                                     detail::sha256_byte_bits);
             block_[length_at + index] = static_cast<std::uint8_t>(length_bits >> shift);
         }
         compress();
         Digest digest{};
         for (std::size_t word = 0; word < state_.size(); ++word) {
             for (std::size_t byte = 0; byte < detail::sha256_word_bytes; ++byte) {
-                const auto shift = static_cast<unsigned>((detail::sha256_word_bytes - 1 - byte) * detail::sha256_byte_bits);
-                digest[word * detail::sha256_word_bytes + byte] = static_cast<std::uint8_t>(state_[word] >> shift);
+                const auto shift = static_cast<unsigned>((detail::sha256_word_bytes - 1 - byte) *
+                                                         detail::sha256_byte_bits);
+                digest[word * detail::sha256_word_bytes + byte] =
+                    static_cast<std::uint8_t>(state_[word] >> shift);
             }
         }
         return digest;
@@ -115,23 +120,30 @@ private:
         for (std::size_t index = 0; index < detail::sha256_block_words; ++index) {
             std::uint32_t word = 0;
             for (std::size_t byte = 0; byte < detail::sha256_word_bytes; ++byte) {
-                word = (word << detail::sha256_byte_bits) | block_[index * detail::sha256_word_bytes + byte];
+                word = (word << detail::sha256_byte_bits) |
+                       block_[index * detail::sha256_word_bytes + byte];
             }
             schedule[index] = word;
         }
-        for (std::size_t index = detail::sha256_block_words; index < detail::sha256_rounds; ++index) {
+        for (std::size_t index = detail::sha256_block_words; index < detail::sha256_rounds;
+             ++index) {
             const std::uint32_t before15 = schedule[index - 15];
             const std::uint32_t before2 = schedule[index - 2];
-            const std::uint32_t sigma0 = std::rotr(before15, 7) ^ std::rotr(before15, 18) ^ (before15 >> 3);
-            const std::uint32_t sigma1 = std::rotr(before2, 17) ^ std::rotr(before2, 19) ^ (before2 >> 10);
+            const std::uint32_t sigma0 =
+                std::rotr(before15, 7) ^ std::rotr(before15, 18) ^ (before15 >> 3);
+            const std::uint32_t sigma1 =
+                std::rotr(before2, 17) ^ std::rotr(before2, 19) ^ (before2 >> 10);
             schedule[index] = schedule[index - 16] + sigma0 + schedule[index - 7] + sigma1;
         }
         std::array<std::uint32_t, 8> v = state_;
         for (std::size_t round = 0; round < detail::sha256_rounds; ++round) {
-            const std::uint32_t sum1 = std::rotr(v[4], 6) ^ std::rotr(v[4], 11) ^ std::rotr(v[4], 25);
+            const std::uint32_t sum1 =
+                std::rotr(v[4], 6) ^ std::rotr(v[4], 11) ^ std::rotr(v[4], 25);
             const std::uint32_t choose = (v[4] & v[5]) ^ (~v[4] & v[6]);
-            const std::uint32_t first = v[7] + sum1 + choose + detail::sha256_round_constants[round] + schedule[round];
-            const std::uint32_t sum0 = std::rotr(v[0], 2) ^ std::rotr(v[0], 13) ^ std::rotr(v[0], 22);
+            const std::uint32_t first =
+                v[7] + sum1 + choose + detail::sha256_round_constants[round] + schedule[round];
+            const std::uint32_t sum0 =
+                std::rotr(v[0], 2) ^ std::rotr(v[0], 13) ^ std::rotr(v[0], 22);
             const std::uint32_t majority = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
             const std::uint32_t second = sum0 + majority;
             v = {first + second, v[0], v[1], v[2], v[3] + first, v[4], v[5], v[6]};
@@ -147,4 +159,4 @@ private:
     std::uint64_t length_ = 0;
 };
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

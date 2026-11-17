@@ -19,10 +19,12 @@ int main() {
     base::write_uuid(record, base::ByteOffset::at(4), uuid);
     const base::FixedU16 version = std::uint16_t{2};
 
-    const bool correct = uuid.text() == "c232ab00-9414-11ec-b3c8-9f6bdeced846" && record.size() == 20 &&
-                         record[0] == 0x01 && base::read_uuid(record, base::ByteOffset::at(4)) == uuid &&
+    const bool correct = uuid.text() == "c232ab00-9414-11ec-b3c8-9f6bdeced846" &&
+                         record.size() == 20 && record[0] == 0x01 &&
+                         base::read_uuid(record, base::ByteOffset::at(4)) == uuid &&
                          version.encoded()[1] == 2 &&
-                         base::Crc32c::of(base::view_of("123456789")) == base::Crc32c::of(base::view_of("123456789"));
+                         base::Crc32c::of(base::view_of("123456789")) ==
+                             base::Crc32c::of(base::view_of("123456789"));
     if (!correct) {
         std::cerr << "gyldan::base gave an unexpected result\n";
         return EXIT_FAILURE;

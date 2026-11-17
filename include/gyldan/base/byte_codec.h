@@ -41,7 +41,7 @@ inline std::size_t checked_start(std::size_t size, ByteOffset at, std::size_t wi
 // The index of the first of `width` bytes at `at` in `to`, after growing `to`
 // with zero bytes to hold them. Throws InvalidArgument, result_does_not_fit,
 // when the end does not fit; if growing fails, `to` is unchanged.
-inline std::size_t prepared_start(Bytes& to, ByteOffset at, std::size_t width) {
+inline std::size_t prepared_start(Bytes &to, ByteOffset at, std::size_t width) {
     const std::uint64_t start = NumberAccess::raw(at);
     const auto limit = static_cast<std::uint64_t>(to.max_size());
     if (start > limit || static_cast<std::uint64_t>(width) > limit - start) {
@@ -54,32 +54,33 @@ inline std::size_t prepared_start(Bytes& to, ByteOffset at, std::size_t width) {
     return static_cast<std::size_t>(start);
 }
 
-}  // namespace detail
+} // namespace detail
 
 // The number of type Tag::type at `at`.
-template<WireTag Tag>
-typename Tag::type read(ByteView from, ByteOffset at) {
+template <WireTag Tag> typename Tag::type read(ByteView from, ByteOffset at) {
     using Value = typename Tag::type;
     using Word = std::make_unsigned_t<Value>;
     const std::size_t start = detail::checked_start(from.size(), at, sizeof(Value));
     Word word{};
     for (std::size_t index = 0; index < sizeof(Value); ++index) {
-        word = static_cast<Word>((static_cast<std::uint64_t>(word) << detail::codec_byte_bits) | from[start + index]);
+        word = static_cast<Word>((static_cast<std::uint64_t>(word) << detail::codec_byte_bits) |
+                                 from[start + index]);
     }
     return std::bit_cast<Value>(word);
 }
 
 // Writes `value` as a Tag::type at `at`, growing `to` with zero bytes as
 // needed. `value` must convert to Tag::type without loss (BASE-43).
-template<WireTag Tag, class V>
+template <WireTag Tag, class V>
     requires Lossless<V, typename Tag::type>
-void write(Bytes& to, ByteOffset at, V value) {
+void write(Bytes &to, ByteOffset at, V value) {
     using Value = typename Tag::type;
     using Word = std::make_unsigned_t<Value>;
     const std::size_t start = detail::prepared_start(to, at, sizeof(Value));
     const auto word = std::bit_cast<Word>(static_cast<Value>(value));
     for (std::size_t index = 0; index < sizeof(Value); ++index) {
-        const auto shift = static_cast<unsigned>((sizeof(Value) - 1 - index) * detail::codec_byte_bits);
+        const auto shift =
+            static_cast<unsigned>((sizeof(Value) - 1 - index) * detail::codec_byte_bits);
         to[start + index] = static_cast<std::uint8_t>(static_cast<std::uint64_t>(word) >> shift);
     }
 }
@@ -94,11 +95,11 @@ inline Uuid read_uuid(ByteView from, ByteOffset at) {
     return Uuid::from_bytes(bytes);
 }
 
-inline void write_uuid(Bytes& to, ByteOffset at, const Uuid& uuid) {
+inline void write_uuid(Bytes &to, ByteOffset at, const Uuid &uuid) {
     const std::size_t start = detail::prepared_start(to, at, uuid.bytes().size());
     for (std::size_t index = 0; index < uuid.bytes().size(); ++index) {
         to[start + index] = uuid.bytes()[index];
     }
 }
 
-}  // namespace gyldan::base
+} // namespace gyldan::base

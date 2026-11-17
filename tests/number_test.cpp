@@ -23,22 +23,33 @@ using gyldan::base::UnsignedTypedNumber;
 // A typed number owned by another repository, over a narrow representation,
 // that can be read and made back: what a structure indexed by it needs.
 class SlotNumber : public TypedNumber<SlotNumber, std::uint16_t> {
-public:
-    static constexpr SlotNumber first() noexcept { return SlotNumber(0); }
-    constexpr SlotNumber next() const noexcept { return SlotNumber(static_cast<std::uint16_t>(raw() + 1U)); }
+  public:
+    static constexpr SlotNumber first() noexcept {
+        return SlotNumber(0);
+    }
 
-private:
+    constexpr SlotNumber next() const noexcept {
+        return SlotNumber(static_cast<std::uint16_t>(raw() + 1U));
+    }
+
+  private:
     friend struct NumberAccess;
+
     constexpr explicit SlotNumber(std::uint16_t value) noexcept : TypedNumber(value) {}
-    static constexpr SlotNumber from_representation(std::uint16_t value) noexcept { return SlotNumber(value); }
+
+    static constexpr SlotNumber from_representation(std::uint16_t value) noexcept {
+        return SlotNumber(value);
+    }
 };
 
 // A typed number whose author allows no making back.
 class SealedNumber : public TypedNumber<SealedNumber, std::uint32_t> {
-public:
-    static constexpr SealedNumber one() noexcept { return SealedNumber(1); }
+  public:
+    static constexpr SealedNumber one() noexcept {
+        return SealedNumber(1);
+    }
 
-private:
+  private:
     constexpr explicit SealedNumber(std::uint32_t value) noexcept : TypedNumber(value) {}
 };
 
@@ -69,21 +80,22 @@ static_assert(!std::is_constructible_v<ByteOffset, ByteCount>);
 static_assert(!std::is_constructible_v<SlotNumber, std::uint16_t>);
 
 // BASE-11: no public way to read the representation.
-template<class T>
-concept has_public_raw = requires(const T& number) { number.raw(); };
-template<class T>
-concept has_public_value = requires(const T& number) { number.value(); };
+template <class T>
+concept has_public_raw = requires(const T &number) { number.raw(); };
+template <class T>
+concept has_public_value = requires(const T &number) { number.value(); };
 static_assert(!has_public_raw<ByteCount> && !has_public_value<ByteCount>);
 static_assert(!has_public_raw<SlotNumber> && !has_public_value<SlotNumber>);
 
 // BASE-12: the machinery gives comparison and nothing else.
-template<class T>
-concept has_arithmetic = requires(T a, T b) { a + b; } || requires(T a, T b) { a - b; } ||
-                         requires(T a, T b) { a * b; } || requires(T a) { ++a; } || requires(T a) { -a; };
+template <class T>
+concept has_arithmetic = requires(T a, T b) { a + b; } || requires(T a, T b) {
+    a - b;
+} || requires(T a, T b) { a *b; } || requires(T a) { ++a; } || requires(T a) { -a; };
 static_assert(!has_arithmetic<SlotNumber>);
-static_assert(!has_arithmetic<ByteOffset>);  // an offset adds a count, not another offset
+static_assert(!has_arithmetic<ByteOffset>); // an offset adds a count, not another offset
 static_assert(!has_arithmetic<Alignment>);
-template<class T>
+template <class T>
 concept adds_an_integer = requires(T number) { number + std::uint64_t{1}; };
 static_assert(!adds_an_integer<ByteCount>);
 
@@ -92,14 +104,14 @@ static_assert(UnsignedTypedNumber<SlotNumber>);
 static_assert(UnsignedTypedNumber<ByteCount>);
 static_assert(UnsignedTypedNumber<ByteOffset>);
 static_assert(UnsignedTypedNumber<Alignment>);
-static_assert(!UnsignedTypedNumber<SealedNumber>);  // cannot be made back
+static_assert(!UnsignedTypedNumber<SealedNumber>); // cannot be made back
 static_assert(!UnsignedTypedNumber<std::uint64_t>);
 static_assert(!UnsignedTypedNumber<std::int64_t>);
 static_assert(!UnsignedTypedNumber<Impostor>);
-static_assert(!UnsignedTypedNumber<const SlotNumber&>);
+static_assert(!UnsignedTypedNumber<const SlotNumber &>);
 
 // The representation is a template parameter: a signed one is refused.
-template<class R>
+template <class R>
 concept typed_number_accepts = requires { typename TypedNumber<SlotNumber, R>; } &&
                                std::is_class_v<TypedNumber<SlotNumber, R>>;
 static_assert(typed_number_accepts<std::uint8_t>);
@@ -130,7 +142,7 @@ TEST(TypedNumber, MakingAnAlignmentBackStillValidates) {
     try {
         (void)NumberAccess::make<Alignment>(std::uint64_t{12});
         ADD_FAILURE() << "an alignment of 12 was made";
-    } catch (const InvalidArgument& error) {
+    } catch (const InvalidArgument &error) {
         EXPECT_EQ(error.reason(), ArgumentFault::alignment_not_power_of_two);
     }
 }
@@ -143,4 +155,4 @@ TEST(TypedNumber, OrderIsTheOrderOfTheRepresentation) {
     static_assert(order == std::strong_ordering::less);
 }
 
-}  // namespace
+} // namespace

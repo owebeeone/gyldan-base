@@ -14,7 +14,8 @@ inline constexpr int required_byte_bits = 8;
 // little-endian. A parameter rather than the native facts, so the refusal can
 // be tested.
 constexpr bool is_supported_host(std::endian order, int byte_bits) noexcept {
-    return byte_bits == required_byte_bits && (order == std::endian::big || order == std::endian::little);
+    return byte_bits == required_byte_bits &&
+           (order == std::endian::big || order == std::endian::little);
 }
 
 static_assert(is_supported_host(std::endian::native, std::numeric_limits<unsigned char>::digits),
@@ -22,7 +23,7 @@ static_assert(is_supported_host(std::endian::native, std::numeric_limits<unsigne
 
 // The word whose bytes in memory, on a host of byte order `Order`, are the
 // big-endian bytes of `value`. Its own inverse.
-template<std::endian Order, std::unsigned_integral Word>
+template <std::endian Order, std::unsigned_integral Word>
 constexpr Word big_endian_word(Word value) noexcept {
     if constexpr (Order == std::endian::little) {
         return std::byteswap(value);
@@ -31,4 +32,4 @@ constexpr Word big_endian_word(Word value) noexcept {
     }
 }
 
-}  // namespace gyldan::base::detail
+} // namespace gyldan::base::detail

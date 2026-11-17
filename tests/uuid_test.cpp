@@ -54,7 +54,7 @@ TEST(Uuid, TextOutAndInForRandomValues) {
     std::uniform_int_distribution<int> byte(0, 255);
     for (int count = 0; count < 2000; ++count) {
         Uuid::Bytes bytes{};
-        for (auto& b : bytes) {
+        for (auto &b : bytes) {
             b = static_cast<std::uint8_t>(byte(random));
         }
         const Uuid uuid = Uuid::from_bytes(bytes);
@@ -66,13 +66,14 @@ TEST(Uuid, TextOutAndInForRandomValues) {
 }
 
 TEST(Uuid, EitherCaseInLowercaseOut) {
-    for (const std::string_view text : {"C232AB00-9414-11EC-B3C8-9F6BDECED846", "c232AB00-9414-11eC-b3C8-9f6BdEcEd846"}) {
+    for (const std::string_view text :
+         {"C232AB00-9414-11EC-B3C8-9F6BDECED846", "c232AB00-9414-11eC-b3C8-9f6BdEcEd846"}) {
         SCOPED_TRACE(text);
         EXPECT_EQ(Uuid::parse(text), compile_time_from_text);
         EXPECT_EQ(Uuid::parse(text).text(), rfc_v1_text);
     }
-    EXPECT_EQ(Uuid::from_bytes(Uuid::Bytes{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-                                           0xff, 0xff, 0xff, 0xff})
+    EXPECT_EQ(Uuid::from_bytes(Uuid::Bytes{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                           0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff})
                   .text(),
               "ffffffff-ffff-ffff-ffff-ffffffffffff");
     EXPECT_EQ(Uuid().text(), "00000000-0000-0000-0000-000000000000");
@@ -83,34 +84,36 @@ TEST(Uuid, EveryMalformedTextIsRefused) {
     const std::string valid(rfc_v1_text);
     std::vector<std::string> malformed = {
         "",
-        valid.substr(1),                                // one short
-        valid + "0",                                    // one long
-        "{" + valid + "}",                              // braces
-        "urn:uuid:" + valid,                            // a URN prefix
-        " " + valid.substr(1),                          // a leading space
-        valid.substr(0, 35) + " ",                      // a trailing space
-        "c232ab0009414-11ec-b3c8-9f6bdeced846",         // a dash missing, digits in its place
-        "c232ab00-941411ec-b3c8-9f6bdeced846-",         // a dash out of place
-        "c232ab-00-9414-11ec-b3c89f6bdeced846",         // dashes moved
-        "c232ab00-9414-11ec-b3c8-9f6bdeced84g",         // a letter beyond f
-        "c232ab00-9414-11ec-b3c8-9f6bdeced84G",         // in uppercase too
-        "c232ab00_9414_11ec_b3c8_9f6bdeced846",         // other separators
-        "c232ab009414111ecb3c89f6bdeced846000",         // no dashes at all, right length
-        "c232ab00-9414-11ec-b3c8-9f6bdeced8\xc3\xa9",   // non-ASCII
-        std::string("c232ab00-9414-11ec-b3c8-9f6bdeced8\0" "6", 36),  // NUL
+        valid.substr(1),                              // one short
+        valid + "0",                                  // one long
+        "{" + valid + "}",                            // braces
+        "urn:uuid:" + valid,                          // a URN prefix
+        " " + valid.substr(1),                        // a leading space
+        valid.substr(0, 35) + " ",                    // a trailing space
+        "c232ab0009414-11ec-b3c8-9f6bdeced846",       // a dash missing, digits in its place
+        "c232ab00-941411ec-b3c8-9f6bdeced846-",       // a dash out of place
+        "c232ab-00-9414-11ec-b3c89f6bdeced846",       // dashes moved
+        "c232ab00-9414-11ec-b3c8-9f6bdeced84g",       // a letter beyond f
+        "c232ab00-9414-11ec-b3c8-9f6bdeced84G",       // in uppercase too
+        "c232ab00_9414_11ec_b3c8_9f6bdeced846",       // other separators
+        "c232ab009414111ecb3c89f6bdeced846000",       // no dashes at all, right length
+        "c232ab00-9414-11ec-b3c8-9f6bdeced8\xc3\xa9", // non-ASCII
+        std::string("c232ab00-9414-11ec-b3c8-9f6bdeced8\0"
+                    "6",
+                    36), // NUL
         "------------------------------------",
     };
     for (std::size_t position = 0; position < valid.size(); ++position) {
         std::string changed = valid;
         changed[position] = changed[position] == '-' ? 'a' : '-';
-        malformed.push_back(changed);  // every position's character swapped for the wrong kind
+        malformed.push_back(changed); // every position's character swapped for the wrong kind
     }
-    for (const std::string& text : malformed) {
+    for (const std::string &text : malformed) {
         SCOPED_TRACE(text);
         try {
             (void)Uuid::parse(text);
             ADD_FAILURE() << "accepted";
-        } catch (const InvalidArgument& error) {
+        } catch (const InvalidArgument &error) {
             EXPECT_EQ(error.reason(), ArgumentFault::not_uuid_text);
         }
     }
@@ -122,14 +125,14 @@ TEST(Uuid, OrderAndHashAgreeWithTheBytes) {
     std::vector<Uuid> uuids;
     for (int count = 0; count < 300; ++count) {
         Uuid::Bytes bytes{};
-        for (auto& b : bytes) {
-            b = static_cast<std::uint8_t>(byte(random) % 4);  // small alphabet, so prefixes collide
+        for (auto &b : bytes) {
+            b = static_cast<std::uint8_t>(byte(random) % 4); // small alphabet, so prefixes collide
         }
         uuids.push_back(Uuid::from_bytes(bytes));
     }
     const std::hash<Uuid> hash;
-    for (const Uuid& left : uuids) {
-        for (const Uuid& right : uuids) {
+    for (const Uuid &left : uuids) {
+        for (const Uuid &right : uuids) {
             ASSERT_EQ(left <=> right, left.bytes() <=> right.bytes());
             ASSERT_EQ(left == right, left.bytes() == right.bytes());
             if (left == right) {
@@ -138,9 +141,9 @@ TEST(Uuid, OrderAndHashAgreeWithTheBytes) {
         }
     }
     std::unordered_set<Uuid> set(uuids.begin(), uuids.end());
-    for (const Uuid& uuid : uuids) {
+    for (const Uuid &uuid : uuids) {
         EXPECT_EQ(set.count(uuid), 1U);
     }
 }
 
-}  // namespace
+} // namespace
