@@ -257,8 +257,13 @@ and are independent of chunk boundaries. Neither includes framing, padding
 belonging to a file format, or an omitted checksum field on the caller's behalf.
 
 CRC-32C uses the Castagnoli polynomial, reflected update convention, initial
-all-one state and final complement. A compile-time table is a local performance
-choice. `value()` does not reset or mutate the running state. `Checksum32` is
+all-one state and final complement. Compile-time lookup tables are a local
+performance choice. The software update uses eight compile-time slicing tables
+to process eight octets together, with bytewise tails. Explicit octet assembly keeps this
+independent of host byte order and alignment; it remains allocation-free and
+usable during constant evaluation. All supplied octets still contribute to
+the same checksum, including across arbitrary incremental chunk boundaries.
+`value()` does not reset or mutate the running state. `Checksum32` is
 a semantic type; writing it as a field uses the normal big-endian codec.
 Protocol-specific checksum byte ordering from a reference must not override
 Gyldan's field order. Test against the vectors in

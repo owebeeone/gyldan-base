@@ -30,6 +30,19 @@ std::uint32_t crc_of(ByteView bytes) {
     return NumberAccess::raw(Crc32c::of(bytes));
 }
 
+// Independent, bit-at-a-time oracle: no production lookup tables or block logic.
+constexpr std::uint32_t bitwise_crc(ByteView bytes) {
+    std::uint32_t state = 0xffffffffU;
+    for (const auto byte : bytes) {
+        state ^= byte;
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            const auto mask = std::uint32_t{0} - (state & 1U);
+            state = (state >> 1) ^ (0x82f63b78U & mask);
+        }
+    }
+    return ~state;
+}
+
 std::string hex(const Sha256::Digest &digest) {
     static constexpr char digits[] = "0123456789abcdef";
     std::string text;
@@ -84,6 +97,47 @@ TEST(Crc32c, ComputedAtCompileTime) {
     constexpr std::array<std::uint8_t, 9> text{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
     constexpr Checksum32 checksum = Crc32c::of(text);
     static_assert(NumberAccess::raw(checksum) == 0xe3069283U);
+    constexpr auto blocks = [] {
+        std::array<std::uint8_t, 25> bytes{};
+        for (std::size_t i = 0; i < bytes.size(); ++i) {
+            bytes[i] = static_cast<std::uint8_t>(i * 7);
+        }
+        return bytes;
+    }();
+    static_assert(NumberAccess::raw(Crc32c::of(blocks)) == bitwise_crc(blocks));
+}
+
+TEST(Crc32c, MatchesIndependentOracleAtEveryAlignmentAndTail) {
+    Bytes bytes(16 + 257);
+    std::uint32_t seed = 0x319e71a5U;
+    for (auto &byte : bytes) {
+        seed = seed * 1664525U + 1013904223U;
+        byte = static_cast<std::uint8_t>(seed >> 24);
+    }
+    for (std::size_t alignment = 0; alignment < 16; ++alignment) {
+        for (std::size_t size = 0; size <= 257; ++size) {
+            const auto input = ByteView(bytes).subspan(alignment, size);
+            ASSERT_EQ(crc_of(input), bitwise_crc(input)) << alignment << "," << size;
+        }
+    }
+}
+
+TEST(Crc32c, LongIncrementalInputsMatchIndependentOracle) {
+    const Bytes bytes = counting(65553, 7, 13);
+    const auto input = ByteView(bytes).subspan(1);
+    const auto expected = bitwise_crc(input);
+    ASSERT_EQ(crc_of(input), expected);
+    for (std::size_t chunk = 1; chunk <= 31; ++chunk) {
+        Crc32c crc;
+        for (std::size_t offset = 0; offset < input.size();) {
+            const auto remaining = input.size() - offset;
+            const auto size = remaining < chunk ? remaining : chunk;
+            crc.add(input.subspan(offset, size));
+            crc.add(ByteView());
+            offset += size;
+        }
+        ASSERT_EQ(NumberAccess::raw(crc.value()), expected) << chunk;
+    }
 }
 
 TEST(Crc32c, WrittenBigEndianThroughTheCodec) {

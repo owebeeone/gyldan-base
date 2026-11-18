@@ -50,6 +50,19 @@ inline constexpr std::array<std::uint32_t, crc32c_table_size> crc32c_table = [] 
     return table;
 }();
 
+inline constexpr auto crc32c_slicing_tables = [] {
+    std::array<std::array<std::uint32_t, crc32c_table_size>, 8> tables{};
+    tables[0] = crc32c_table;
+    for (std::size_t slice = 1; slice < tables.size(); ++slice) {
+        for (std::size_t index = 0; index < crc32c_table_size; ++index) {
+            const auto previous = tables[slice - 1][index];
+            tables[slice][index] = crc32c_table[previous & crc32c_byte_mask] ^
+                                   (previous >> crc32c_byte_bits);
+        }
+    }
+    return tables;
+}();
+
 } // namespace detail
 
 class Crc32c {
@@ -61,9 +74,26 @@ class Crc32c {
     }
 
     constexpr void add(ByteView bytes) noexcept {
-        for (const std::uint8_t byte : bytes) {
-            state_ = detail::crc32c_table[(state_ ^ byte) & detail::crc32c_byte_mask] ^
+        std::size_t offset = 0;
+        while (bytes.size() - offset >= 8) {
+            // Explicit octet assembly avoids alignment, aliasing and host-endian
+            // assumptions. Each table advances its byte through the remaining
+            // zero-byte positions of this eight-byte block.
+            const auto first = state_ ^ static_cast<std::uint32_t>(bytes[offset]) ^
+                               (static_cast<std::uint32_t>(bytes[offset + 1]) << 8) ^
+                               (static_cast<std::uint32_t>(bytes[offset + 2]) << 16) ^
+                               (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
+            const auto &tables = detail::crc32c_slicing_tables;
+            state_ = tables[7][first & 0xffU] ^ tables[6][(first >> 8) & 0xffU] ^
+                     tables[5][(first >> 16) & 0xffU] ^ tables[4][first >> 24] ^
+                     tables[3][bytes[offset + 4]] ^ tables[2][bytes[offset + 5]] ^
+                     tables[1][bytes[offset + 6]] ^ tables[0][bytes[offset + 7]];
+            offset += 8;
+        }
+        while (offset < bytes.size()) {
+            state_ = detail::crc32c_table[(state_ ^ bytes[offset]) & detail::crc32c_byte_mask] ^
                      (state_ >> detail::crc32c_byte_bits);
+            ++offset;
         }
     }
 
