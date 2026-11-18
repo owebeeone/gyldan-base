@@ -2,6 +2,7 @@
 #pragma once
 
 #include <concepts>
+#include <type_traits>
 
 namespace gyldan::base::detail {
 
@@ -15,6 +16,7 @@ concept CharacterType =
 
 // An integer type that holds a number: not bool and not a character type.
 template <class T>
-concept NumericInteger = std::integral<T> && !std::same_as<T, bool> && !CharacterType<T>;
+concept NumericInteger = std::integral<T> && !std::same_as<std::remove_cv_t<T>, bool> &&
+                         !CharacterType<std::remove_cv_t<T>>;
 
 } // namespace gyldan::base::detail

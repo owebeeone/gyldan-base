@@ -63,6 +63,14 @@ static_assert(!writable<WireU32, int>);           // a signed value into an unsi
 static_assert(!writable<WireU16, std::uint32_t>); // a narrower field
 static_assert(!writable<WireU8, bool>);
 
+template <class Tag, class V>
+concept explicitly_writable =
+    requires(Bytes bytes) { write<Tag, V>(bytes, ByteOffset::zero(), 0); };
+static_assert(explicitly_writable<WireU8, const std::uint8_t>);
+static_assert(!explicitly_writable<WireU8, const bool>);
+static_assert(!explicitly_writable<WireI64, volatile char>);
+static_assert(!explicitly_writable<WireI64, const volatile char16_t>);
+
 TEST(Codec, EachWidthAtEveryOffsetIsBigEndian) {
     for (std::uint64_t at = 0; at < 9; ++at) {
         SCOPED_TRACE(at);
