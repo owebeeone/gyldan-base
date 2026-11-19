@@ -56,8 +56,8 @@ inline constexpr auto crc32c_slicing_tables = [] {
     for (std::size_t slice = 1; slice < tables.size(); ++slice) {
         for (std::size_t index = 0; index < crc32c_table_size; ++index) {
             const auto previous = tables[slice - 1][index];
-            tables[slice][index] = crc32c_table[previous & crc32c_byte_mask] ^
-                                   (previous >> crc32c_byte_bits);
+            tables[slice][index] =
+                crc32c_table[previous & crc32c_byte_mask] ^ (previous >> crc32c_byte_bits);
         }
     }
     return tables;
