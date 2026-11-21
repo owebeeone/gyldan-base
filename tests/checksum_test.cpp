@@ -1,5 +1,6 @@
 // CRC-32C and SHA-256 (BASE-31), against the published vectors, in one call
 // and incrementally at every split.
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -12,11 +13,15 @@
 #include "gyldan/base/byte_codec.h"
 #include "gyldan/base/bytes.h"
 #include "gyldan/base/crc32c.h"
+#include "gyldan/base/detail/crc32c_hardware.h"
+#include "gyldan/base/detail/crc32c_portable.h"
 #include "gyldan/base/number.h"
 #include "gyldan/base/sha256.h"
 #include "gyldan/base/uuid.h"
 
 namespace {
+
+namespace detail = gyldan::base::detail;
 
 using gyldan::base::Bytes;
 using gyldan::base::ByteView;
@@ -25,6 +30,11 @@ using gyldan::base::Crc32c;
 using gyldan::base::NumberAccess;
 using gyldan::base::Sha256;
 using gyldan::base::view_of;
+
+// The lengths at which the instructions' lanes change: three long lanes and
+// three short lanes.
+const std::size_t long_group = detail::crc32c_lane_count * detail::crc32c_long_lane.bytes();
+const std::size_t short_group = detail::crc32c_lane_count * detail::crc32c_short_lane.bytes();
 
 std::uint32_t crc_of(ByteView bytes) {
     return NumberAccess::raw(Crc32c::of(bytes));
@@ -60,6 +70,32 @@ Bytes counting(std::size_t count, int first, int step) {
     }
     return bytes;
 }
+
+Bytes scrambled(std::size_t count) {
+    Bytes bytes(count);
+    std::uint32_t seed = 0x2545f491U;
+    for (auto &byte : bytes) {
+        seed = seed * 1664525U + 1013904223U;
+        byte = static_cast<std::uint8_t>(seed >> 24);
+    }
+    return bytes;
+}
+
+// Each length a lane boundary can fall near, and the lengths just around it.
+std::vector<std::size_t> lengths_around_lane_groups() {
+    std::vector<std::size_t> lengths;
+    for (const std::size_t group : {short_group, 2 * short_group, long_group,
+                                    long_group + short_group, 2 * long_group + 5 * short_group}) {
+        for (std::size_t length = group - 9; length <= group + 9; ++length) {
+            lengths.push_back(length);
+        }
+    }
+    return lengths;
+}
+
+// Registers to continue from: empty, full, single bits and a mixture.
+constexpr std::array<std::uint32_t, 6> starting_registers{0x00000000U, 0xffffffffU, 0x00000001U,
+                                                          0x80000000U, 0x319e71a5U, 0xe3069283U};
 
 TEST(Crc32c, Rfc3720Vectors) {
     EXPECT_EQ(crc_of(Bytes(32, 0x00)), 0x8a9136aaU);
@@ -137,6 +173,95 @@ TEST(Crc32c, LongIncrementalInputsMatchIndependentOracle) {
             offset += size;
         }
         ASSERT_EQ(NumberAccess::raw(crc.value()), expected) << chunk;
+    }
+}
+
+// Lengths around each change of lanes, at several alignments, through the
+// path this process selected: the instructions where the processor has them.
+TEST(Crc32c, LaneBoundariesMatchIndependentOracle) {
+    const auto lengths = lengths_around_lane_groups();
+    const Bytes bytes = scrambled(lengths.back() + 7);
+    for (const std::size_t alignment : {0U, 1U, 3U, 7U}) {
+        for (const std::size_t length : lengths) {
+            const auto input = ByteView(bytes).subspan(alignment, length);
+            ASSERT_EQ(crc_of(input), bitwise_crc(input)) << alignment << "," << length;
+        }
+    }
+}
+
+TEST(Crc32c, LargeIncrementalChunksMatchOneCall) {
+    const Bytes bytes = scrambled(3 * long_group + 11);
+    const std::uint32_t expected = bitwise_crc(bytes);
+    ASSERT_EQ(crc_of(bytes), expected);
+    for (const std::size_t chunk :
+         {short_group - 1, short_group, short_group + 1, short_group + 8, long_group - 1,
+          long_group, long_group + 1, long_group + short_group + 3}) {
+        Crc32c crc;
+        for (std::size_t offset = 0; offset < bytes.size();) {
+            const auto size = std::min(chunk, bytes.size() - offset);
+            crc.add(ByteView(bytes).subspan(offset, size));
+            offset += size;
+        }
+        ASSERT_EQ(NumberAccess::raw(crc.value()), expected) << chunk;
+    }
+}
+
+// A zero run advances any register as that many zero bytes do.
+TEST(Crc32c, ZeroRunsAdvanceAsZeroBytesDo) {
+    for (const detail::Crc32cZeroRun *const run :
+         {&detail::crc32c_long_lane, &detail::crc32c_short_lane}) {
+        const Bytes zeros(run->bytes(), 0);
+        for (unsigned bit = 0; bit < 32; ++bit) {
+            const std::uint32_t state = std::uint32_t{1} << bit;
+            ASSERT_EQ(run->advance(state), detail::crc32c_software_update(state, zeros))
+                << run->bytes() << "," << bit;
+        }
+        for (const std::uint32_t state : starting_registers) {
+            ASSERT_EQ(run->advance(state), detail::crc32c_software_update(state, zeros))
+                << run->bytes() << "," << state;
+        }
+    }
+    constexpr detail::Crc32cZeroRun none{0};
+    static_assert(none.advance(0x319e71a5U) == 0x319e71a5U);
+    constexpr detail::Crc32cZeroRun odd{11};
+    static_assert(odd.advance(0x319e71a5U) ==
+                  detail::crc32c_software_update(0x319e71a5U, std::array<std::uint8_t, 11>{}));
+}
+
+// The instructions give the software's register from any register, for each
+// of the serial, lane and whole updates.
+TEST(Crc32c, InstructionsMatchSoftwareFromAnyRegister) {
+    EXPECT_EQ(detail::crc32c_hardware_selected(), detail::crc32c_hardware_present());
+    if (!detail::crc32c_hardware_present()) {
+        GTEST_SKIP() << "this build or processor uses no CRC-32C instructions";
+    }
+    const auto lengths = lengths_around_lane_groups();
+    const Bytes bytes = scrambled(lengths.back() + 7);
+    for (const std::uint32_t state : starting_registers) {
+        for (const std::size_t alignment : {0U, 5U}) {
+            for (std::size_t length = 0; length <= 40; ++length) {
+                const auto input = ByteView(bytes).subspan(alignment, length);
+                ASSERT_EQ(detail::crc32c_hardware_serial(state, input),
+                          detail::crc32c_software_update(state, input))
+                    << state << "," << alignment << "," << length;
+            }
+            for (const std::size_t length : lengths) {
+                const auto input = ByteView(bytes).subspan(alignment, length);
+                ASSERT_EQ(detail::crc32c_hardware_update(state, input),
+                          detail::crc32c_software_update(state, input))
+                    << state << "," << alignment << "," << length;
+            }
+            for (const std::size_t lane : {std::size_t{8}, detail::crc32c_short_lane.bytes(),
+                                           detail::crc32c_long_lane.bytes()}) {
+                const auto input = ByteView(bytes).subspan(alignment, 3 * lane);
+                const detail::Crc32cLanes lanes = detail::crc32c_hardware_lanes(state, input);
+                EXPECT_EQ(lanes.first, detail::crc32c_software_update(state, input.first(lane)));
+                EXPECT_EQ(lanes.second, detail::crc32c_software_update(detail::crc32c_lane_start,
+                                                                       input.subspan(lane, lane)));
+                EXPECT_EQ(lanes.third, detail::crc32c_software_update(detail::crc32c_lane_start,
+                                                                      input.subspan(2 * lane)));
+            }
+        }
     }
 }
 

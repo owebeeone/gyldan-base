@@ -3,13 +3,21 @@
 // The Castagnoli polynomial, reflected, with an all-ones initial state and a
 // final complement, as RFC 3720 specifies. A Checksum32 is written into
 // stored bytes like any other number: big-endian, through the byte codec.
+//
+// At run time the processor's CRC-32C instructions are used where the build
+// can reach them and the processor has them; otherwise, and in constant
+// evaluation, a software update. Both give the same checksum. The platform's
+// detail/crc32c_hardware.h is selected by the include path.
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <type_traits>
 
 #include "gyldan/base/bytes.h"
+#include "gyldan/base/detail/crc32c_hardware.h"
+#include "gyldan/base/detail/crc32c_portable.h"
 #include "gyldan/base/number.h"
 
 namespace gyldan::base {
@@ -31,37 +39,25 @@ class Checksum32 : public TypedNumber<Checksum32, std::uint32_t> {
 
 namespace detail {
 
-inline constexpr std::uint32_t crc32c_polynomial = 0x82f63b78; // reflected Castagnoli
-inline constexpr std::uint32_t crc32c_initial = 0xffffffff;
-inline constexpr std::uint32_t crc32c_final_xor = 0xffffffff;
-inline constexpr std::size_t crc32c_table_size = 256;
-inline constexpr unsigned crc32c_byte_bits = 8;
-inline constexpr std::uint32_t crc32c_byte_mask = 0xff;
+// Whether this process uses the instructions. The processor is asked once.
+inline bool crc32c_hardware_selected() noexcept {
+    static const bool present = crc32c_hardware_present();
+    return present;
+}
 
-inline constexpr std::array<std::uint32_t, crc32c_table_size> crc32c_table = [] {
-    std::array<std::uint32_t, crc32c_table_size> table{};
-    for (std::size_t index = 0; index < table.size(); ++index) {
-        auto value = static_cast<std::uint32_t>(index);
-        for (unsigned bit = 0; bit < crc32c_byte_bits; ++bit) {
-            value = (value & 1U) != 0U ? (value >> 1) ^ crc32c_polynomial : value >> 1;
-        }
-        table[index] = value;
-    }
-    return table;
-}();
-
-inline constexpr auto crc32c_slicing_tables = [] {
-    std::array<std::array<std::uint32_t, crc32c_table_size>, 8> tables{};
-    tables[0] = crc32c_table;
-    for (std::size_t slice = 1; slice < tables.size(); ++slice) {
-        for (std::size_t index = 0; index < crc32c_table_size; ++index) {
-            const auto previous = tables[slice - 1][index];
-            tables[slice][index] =
-                crc32c_table[previous & crc32c_byte_mask] ^ (previous >> crc32c_byte_bits);
+// The register after `bytes`, from `state`, with the instructions. A long
+// run goes three lanes at a time, longest lanes first; the rest goes in
+// order. Only where the instructions are present.
+inline std::uint32_t crc32c_hardware_update(std::uint32_t state, ByteView bytes) noexcept {
+    for (const Crc32cZeroRun *const lane : {&crc32c_long_lane, &crc32c_short_lane}) {
+        const std::size_t group = crc32c_lane_count * lane->bytes();
+        for (; bytes.size() >= group; bytes = bytes.subspan(group)) {
+            const Crc32cLanes lanes = crc32c_hardware_lanes(state, bytes.first(group));
+            state = lane->advance(lane->advance(lanes.first) ^ lanes.second) ^ lanes.third;
         }
     }
-    return tables;
-}();
+    return crc32c_hardware_serial(state, bytes);
+}
 
 } // namespace detail
 
@@ -74,26 +70,12 @@ class Crc32c {
     }
 
     constexpr void add(ByteView bytes) noexcept {
-        std::size_t offset = 0;
-        while (bytes.size() - offset >= 8) {
-            // Explicit octet assembly avoids alignment, aliasing and host-endian
-            // assumptions. Each table advances its byte through the remaining
-            // zero-byte positions of this eight-byte block.
-            const auto first = state_ ^ static_cast<std::uint32_t>(bytes[offset]) ^
-                               (static_cast<std::uint32_t>(bytes[offset + 1]) << 8) ^
-                               (static_cast<std::uint32_t>(bytes[offset + 2]) << 16) ^
-                               (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
-            const auto &tables = detail::crc32c_slicing_tables;
-            state_ = tables[7][first & 0xffU] ^ tables[6][(first >> 8) & 0xffU] ^
-                     tables[5][(first >> 16) & 0xffU] ^ tables[4][first >> 24] ^
-                     tables[3][bytes[offset + 4]] ^ tables[2][bytes[offset + 5]] ^
-                     tables[1][bytes[offset + 6]] ^ tables[0][bytes[offset + 7]];
-            offset += 8;
-        }
-        while (offset < bytes.size()) {
-            state_ = detail::crc32c_table[(state_ ^ bytes[offset]) & detail::crc32c_byte_mask] ^
-                     (state_ >> detail::crc32c_byte_bits);
-            ++offset;
+        if (std::is_constant_evaluated()) {
+            state_ = detail::crc32c_software_update(state_, bytes);
+        } else if (detail::crc32c_hardware_selected()) {
+            state_ = detail::crc32c_hardware_update(state_, bytes);
+        } else {
+            state_ = detail::crc32c_software_update(state_, bytes);
         }
     }
 

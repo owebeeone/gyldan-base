@@ -24,13 +24,17 @@ else()
 endif()
 include(GoogleTest)
 
-# Every public and detail header compiles on its own: one generated
-# translation unit per header.
+# Every public and detail header compiles on its own, and so does the
+# platform header this build selected: one generated translation unit per
+# header.
 file(GLOB_RECURSE public_headers CONFIGURE_DEPENDS
     RELATIVE ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/include/*.h)
+file(GLOB_RECURSE platform_headers CONFIGURE_DEPENDS
+    RELATIVE ${PROJECT_SOURCE_DIR}/platforms/${gyldan_base_crc32c_platform}
+    ${PROJECT_SOURCE_DIR}/platforms/${gyldan_base_crc32c_platform}/*.h)
 set(header_check_sources "")
-foreach(header IN LISTS public_headers)
+foreach(header IN LISTS public_headers platform_headers)
     string(MAKE_C_IDENTIFIER ${header} header_id)
     set(check_source ${CMAKE_CURRENT_BINARY_DIR}/header_checks/${header_id}.cpp)
     file(CONFIGURE OUTPUT ${check_source} CONTENT "#include \"${header}\"\n")

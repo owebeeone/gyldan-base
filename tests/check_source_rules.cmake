@@ -13,6 +13,7 @@ endif()
 file(GLOB_RECURSE sources LIST_DIRECTORIES false
     ${SOURCE_ROOT}/include/*.h
     ${SOURCE_ROOT}/include/*.hpp
+    ${SOURCE_ROOT}/platforms/*.h
     ${SOURCE_ROOT}/tests/*.h
     ${SOURCE_ROOT}/tests/*.cpp)
 list(LENGTH sources source_count)
@@ -37,7 +38,7 @@ foreach(source IN LISTS sources)
     endforeach()
 
     file(RELATIVE_PATH relative ${SOURCE_ROOT} ${source})
-    if(relative MATCHES "^include/" AND NOT relative IN_LIST number_access_boundaries)
+    if(relative MATCHES "^(include|platforms)/" AND NOT relative IN_LIST number_access_boundaries)
         file(STRINGS ${source} access_lines REGEX "NumberAccess")
         foreach(line IN LISTS access_lines)
             list(APPEND violations "${source}: NumberAccess outside a representation boundary: ${line}")
